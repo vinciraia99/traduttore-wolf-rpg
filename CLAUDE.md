@@ -16,11 +16,16 @@ Run `python prova.py` after every change: it also checks that every interface te
 
 - `wolf.py`: reads and rewrites `.mps`, `CommonEvent.dat` and databases (`.dat` + `.project`). Formats 2.x (cp932) and 3.x (UTF-8, LZ4 since 3.5).
 - `traduci.py`: `check_game`/`check_out`, the `Ollama` client, `Project` (copy, analysis, translation, memory, writing and reading back).
-- `ai.py`: downloads and verifies (SHA-256) Ollama, the model and UberWolfCli into `runtime/`; starts and stops the server on port 11535.
+- `ai.py`: downloads and verifies (SHA-256) Ollama and the model into `runtime/`; starts and stops the server on port 11535.
+- `colab.py`: Google Colab with the same interface as `ai.Runtime`. Installs the official CLI in `runtime/colab` and talks to `colab_remoto.py` in JSON lines.
+- `colab_remoto.py`: separate process that signs in, turns the machine on and off, and runs `ai.py` on it.
 - `app.pyw`: five-step wizard. Work runs in a thread and talks to the window only through `self.q`.
 - `lingua.py`: `T("English text", name=value)` and the Italian table. Call `T` when the text is shown, never at import time.
 - `prova.py`: builds two fake games (2.x and 3.5) and checks the whole path.
 - `Start.bat`, `start.sh`: launchers. `start.sh` creates `.venv` and installs `requirements.txt`.
+- `vendor/`: UberWolfCli with its MIT license, kept in the repository.
+- `downloads.json`: Ollama and UberWolf versions, sizes and hashes. `aggiorna.py` updates it.
+- `aggiorna.py`, `.github/workflows/components.yml`: weekly check. Ollama is downloaded, verified and discarded, and its version changes only if the current one no longer downloads; UberWolf follows the latest release. Changes arrive as a pull request, never directly on `main`.
 - `docs/`: README screenshots, taken with an invented game and neutral paths.
 
 ## Rules not to break
@@ -33,6 +38,8 @@ Run `python prova.py` after every change: it also checks that every interface te
 - cp932 has no accented letters: in 2.x games text goes through `clean_for`.
 - Language names such as `Italiano` or `Giapponese` are internal values used in settings and memory file names: only their labels are translated.
 - Memory: `_traduzione/memoria_<language>.json` in the output. `memoria.json` is the old name, Italian only, and must still be read.
+- The Colab machine must always be turned off: on completion, stop, error, and when the app disappears (end of input in `colab_remoto.py`).
+- The local AI stays the default choice.
 - `runtime/`, `impostazioni.json` and any game content stay out of the repository.
 
 ## Lessons learned
@@ -42,5 +49,7 @@ Run `python prova.py` after every change: it also checks that every interface te
 - Reject any translation that still contains Japanese characters.
 - Run UberWolfCli on the game executable first (it finds the key), then on the single archives. The exit code is not enough: what matters is that `BasicData` appears.
 - On Linux, Windows programs (UberWolfCli, the game) go through Wine with `Z:\` paths: UberWolfCli reads arguments starting with `/` as options.
+- `colab_remoto.py` uses private functions of `google-colab-cli`: its version is pinned in `colab.py`; check sign-in and shutdown before raising it.
 - Fonts already follow Windows scaling, pixel sizes do not: wrap them in `self.px()`.
-- The default model comes from a GGUF imported with `ollama create`; to change it, update URL, size and hash in `ai.py`.
+- Models are defined in `.env`, read by `ai.py`. It is public and versioned on purpose (models can disappear, users must be able to replace them): never put secrets in it. It is also copied to the Colab machine.
+- The default model is saved as an empty string in the settings, so it follows `.env`.

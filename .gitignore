@@ -4,3 +4,6 @@ impostazioni.json
 __pycache__/
 *.log
 .venv/
+# .env is public on purpose: it only holds model names and addresses, no secrets
+!.env
+rapporto.md

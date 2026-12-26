@@ -265,6 +265,18 @@ class Ollama:
                     raise RuntimeError(d["error"])
                 progress(d.get("status", ""), d.get("completed", 0), d.get("total", 0))
 
+    def load(self, model):
+        """Mette il modello in memoria e dice quanta parte sta sulla scheda video (da 0 a 1)."""
+        # num_ctx uguale a quello di chat, altrimenti alla prima richiesta verrebbe ricaricato
+        with self._open("/api/generate", {"model": model, "keep_alive": "30m", "stream": False,
+                                          "options": {"num_ctx": 8192}}) as r:
+            r.read()
+        with self._open("/api/ps") as r:
+            for m in json.load(r)["models"]:
+                if m["name"] in (model, model + ":latest"):
+                    return m.get("size_vram", 0) / (m.get("size") or 1)
+        return 0
+
     def chat(self, model, system, user, temperature, limit=3000, penalty=1.0):
         # "json" e non uno schema: con lo schema alcuni modelli entrano in ciclo e ripetono parole
         body = {"model": model, "stream": False, "think": False, "format": "json", "keep_alive": "30m",
@@ -282,7 +294,7 @@ class Ollama:
 
 # --------------------------------------------------------------- progetto
 
-UBERWOLF = BASE / "runtime" / "UberWolfCli.exe"
+UBERWOLF = BASE / "vendor" / "UberWolfCli.exe"       # nella repository, con la sua licenza MIT
 ARCHIVES = {".wolf", ".data", ".pak", ".bin", ".assets", ".content", ".res", ".resource"}
 
 
@@ -483,14 +495,22 @@ class Project:
             groups.setdefault((u.file, u.where if u.cat != "database" else ""), []).append((key, u))
         return groups
 
+    def _faulty(self):
+        return [k for k, v in self.memory["texts"].items() if JAPANESE.search(v)
+                or (FRAGMENT.match(k) and not v.startswith(": "))]
+
+    def todo(self, glossary=()):
+        """Vero se resta qualcosa da tradurre: altrimenti è inutile accendere l'AI."""
+        speakers = {CODE.sub("", u.name).strip() for u in self.units if u.name} - {""}
+        return bool(self.pending() or self._faulty() or speakers - set(self.memory["names"]) - set(glossary))
+
     def translate(self, client, model, glossary=None, notes="",
                   progress=lambda *a: None, stop=lambda: False, batch=12):
         self.client, self.model = client, model
         self.glossary, self.notes = dict(glossary or {}), notes
         self.failed = {}
         # Rifà le traduzioni salvate da versioni precedenti con ideogrammi o frammenti sbagliati
-        old = [k for k, v in self.memory["texts"].items() if JAPANESE.search(v)
-               or (FRAGMENT.match(k) and not v.startswith(": "))]
+        old = self._faulty()
         for k in old:
             del self.memory["texts"][k]
         if old:

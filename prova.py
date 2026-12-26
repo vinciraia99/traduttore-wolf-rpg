@@ -5,12 +5,15 @@ python prova.py gemma4-hauhau:12b      anche traduzione vera con Ollama
 """
 import ast
 import re
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 import ai
+import colab
 import lingua
 import traduci
 import wolf
@@ -163,8 +166,8 @@ assert wolf.lz4_decompress(b"\x1fa\x01\x00\x05\x50bcdef", 30) == b"a" * 25 + b"b
 assert wolf.crypt_v2(wolf.crypt_v2(b"prova" * 9, (1, 2, 3)), (1, 2, 3)) == b"prova" * 9
 def check_texts():
     """Ogni testo dell'interfaccia deve avere la versione italiana, con gli stessi segnaposto."""
-    used = {*traduci.CATEGORIES.values(), *traduci.LANGS.values(), *traduci.SOURCES.values(), wolf.PROTETTO}
-    for name in ("app.pyw", "traduci.py", "ai.py", "wolf.py"):
+    used = {*traduci.CATEGORIES.values(), *traduci.LANGS.values(), *traduci.SOURCES.values(), *colab.ERRORS.values(), wolf.PROTETTO}
+    for name in ("app.pyw", "traduci.py", "ai.py", "colab.py", "wolf.py"):
         for node in ast.walk(ast.parse((traduci.BASE / name).read_text("utf-8"))):
             if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "T" and isinstance(node.args[0], ast.Constant):
                 used.add(node.args[0].value)
@@ -173,6 +176,28 @@ def check_texts():
     assert used == set(lingua.IT), f"testi senza versione italiana o inutilizzati: {used ^ set(lingua.IT)}"
     fields = lambda t: sorted(re.findall(r"{[^}]*}", t))
     assert all(fields(a) == fields(b) for a, b in lingua.IT.items()), "segnaposto diversi"
+
+
+def check_uberwolf(tmp):
+    """Impacchetta un gioco finto in Data.wolf e controlla che venga estratto e tradotto."""
+    src, game = tmp / "pacco", tmp / "impacchettato"
+    make(src, True)
+    (src / "Data").rename(src / "T")
+    (src / "Data").mkdir()
+    (src / "T").rename(src / "Data/Data")
+    subprocess.run([str(traduci.UBERWOLF), str(src / "Game.exe"), "-p", "5"], capture_output=True,
+                   stdin=subprocess.DEVNULL, timeout=60)
+    game.mkdir()
+    shutil.copy(src / "Data/Data.wolf", game)
+    (game / "Game.exe").write_bytes(b"finto")
+    p = traduci.Project(game, tmp / "estratto", lambda _: None)
+    p.prepare()
+    p.analyze()
+    assert p.todo()
+    p.translate(Fake(), "x")
+    assert not p.todo()
+    res = p.apply()
+    assert res["written"] and not res["errors"], res
 
 
 check_texts()
@@ -184,6 +209,9 @@ try:
         for new in (False, True):
             print(f"--- formato {'3.5' if new else '2.x'}")
             check(new, client or Fake(), model, Path(tmp))
+        if ai.WINDOWS:
+            print("--- estrazione con UberWolf")
+            check_uberwolf(Path(tmp))
 finally:
     runtime.close()
 print("Tutto a posto")

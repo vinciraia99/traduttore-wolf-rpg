@@ -1,0 +1,80 @@
+# Every week: checks that Ollama can still be downloaded (each file is downloaded, verified and discarded)
+# and that the UberWolf copy in vendor/ is the latest. Changes are only proposed in a pull request.
+name: Check components
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency: components
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Check and update
+        id: check
+        run: |
+          code=0
+          python aggiorna.py || code=$?
+          cat rapporto.md >> "$GITHUB_STEP_SUMMARY" || true
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          git add downloads.json vendor
+          git diff --cached --quiet && echo "changed=no" >> "$GITHUB_OUTPUT" || echo "changed=yes" >> "$GITHUB_OUTPUT"
+
+      - name: Self-test
+        run: python prova.py
+
+      - name: Start the new Ollama
+        if: steps.check.outputs.changed == 'yes'
+        run: |
+          git diff --cached --quiet downloads.json || python - <<'PY'
+          import ai
+          r = ai.Runtime()
+          r.dir.mkdir(exist_ok=True)
+          (r.dir / "home").mkdir(exist_ok=True)
+          r._install(lambda *_: None, lambda: False)
+          try:
+              r.start()
+              print("Ollama starts:", r.client.models())
+          finally:
+              r.close()
+          PY
+
+      - name: Propose the update
+        if: steps.check.outputs.changed == 'yes'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c component-update
+          git commit -m "Update external components"
+          git push --force origin component-update
+          if [ -n "$(gh pr list --head component-update --state open --json number --jq '.[].number')" ]; then
+            gh pr edit component-update --body-file rapporto.md
+          elif ! gh pr create --head component-update --title "Update external components" --body-file rapporto.md; then
+            # The repository may not allow Actions to open pull requests: leave the link in an issue
+            { cat rapporto.md; echo; echo "Review and merge: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/component-update?expand=1"; } > issue.md
+            gh issue create --title "Component update ready" --body-file issue.md
+          fi
+
+      - name: Fail if something needs a manual check
+        if: steps.check.outputs.code != '0'
+        run: cat rapporto.md; exit 1

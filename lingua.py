@@ -37,8 +37,6 @@ IT = {
     "Empty folder for the translated game": "Cartella vuota per il gioco tradotto",
     " - translated": " - tradotto",
     "Choose the language": "Scegli la lingua",
-    "The AI runs on your PC: game text is never sent to anyone.":
-        "L'AI lavora sul tuo PC: i testi del gioco non vengono inviati a nessuno.",
     "Game language": "Lingua del gioco",
     "Translate into": "Traduci in",
     "Notes about the game (optional, but they improve the result a lot)":
@@ -60,8 +58,6 @@ IT = {
     "Stopping after the current batch...": "Mi fermo appena finito il gruppo in corso...",
     "Preparing the game copy...": "Preparo la copia del gioco...",
     "Reading the game text...": "Leggo i testi del gioco...",
-    "Loading the model: the first line takes a few seconds...":
-        "Carico il modello: la prima frase richiede qualche secondo...",
     "Translation complete. Press Next to review it.": "Traduzione completata. Premi Avanti per controllarla.",
     "Select a line to edit it. If everything looks good, go ahead and create the game.":
         "Seleziona una riga per modificarla. Se va tutto bene, crea direttamente il gioco.",
@@ -162,7 +158,6 @@ IT = {
     "Extracting Ollama": "Estraggo Ollama",
     "Downloading the AI model": "Scarico il modello AI",
     "Preparing the AI model": "Preparo il modello AI",
-    "Downloading UberWolf": "Scarico UberWolf",
     "Ollama did not start: see runtime/ollama.log for details.":
         "Ollama non si è avviato: i dettagli sono in runtime/ollama.log.",
     "Could not import the model: ": "Importazione del modello non riuscita: ",
@@ -195,4 +190,75 @@ IT = {
         "Lingua d'origine: {lang}. File letti: {files}. Testi: {lines} ({kinds}).",
     "This game is packed: on Linux, install Wine to extract it.":
         "Questo gioco è impacchettato: su Linux serve Wine per estrarlo.",
+    "Choose which language to translate from and into, and where the AI runs.":
+        "Scegli da quale lingua e in quale tradurre, e dove far lavorare l'AI.",
+    "Where the AI runs":
+        "Dove lavora l'AI",
+    "On this PC (recommended)":
+        "Su questo PC (consigliato)",
+    "On Google Colab":
+        "Su Google Colab",
+    "Sign out of Google":
+        "Esci da Google",
+    "Game text is sent to Google's servers. A Google account is needed: sign-in opens in the browser. On paid plans the machine uses compute units while it is on; free GPUs may not be available.":
+        "I testi del gioco vengono inviati ai server di Google. Serve un account Google: l'accesso si apre nel browser. Nei piani a pagamento la macchina consuma unità di calcolo finché è accesa; le GPU gratuite potrebbero non essere disponibili.",
+    "Game text never leaves your PC.":
+        "I testi del gioco non escono dal tuo PC.",
+    "Turning off the Colab machine...":
+        "Spengo la macchina di Colab...",
+    "Colab machine turned off.":
+        "Macchina di Colab spenta.",
+    "Google sign-in was not completed. Try again.":
+        "Accesso a Google non completato. Riprova.",
+    "Colab refused the machine: too many active sessions, or a temporary usage limit. Try again later.":
+        "Colab ha rifiutato la macchina: troppe sessioni attive o un limite d'uso temporaneo. Riprova più tardi.",
+    "Colab has no free GPU of this type right now. Try again later or choose another one.":
+        "Colab ora non ha GPU libere di questo tipo. Riprova più tardi o scegline un'altra.",
+    "Your Colab plan does not include this GPU. Choose T4.":
+        "Il tuo piano Colab non comprende questa GPU. Scegli T4.",
+    "Colab refused access. Open colab.research.google.com once, accept the terms, then try again.":
+        "Colab ha rifiutato l'accesso. Apri una volta colab.research.google.com, accetta i termini e riprova.",
+    "Colab closed the session. Text already translated is saved: press Resume to continue.":
+        "Colab ha chiuso la sessione. I testi già tradotti sono salvati: premi Riprendi per continuare.",
+    "Waiting for Google sign-in in the browser":
+        "Aspetto l'accesso a Google nel browser",
+    "Requesting a GPU from Colab":
+        "Chiedo una GPU a Colab",
+    "WARNING: could not confirm that the Colab machine is off. Check it at colab.research.google.com, under Runtime > Manage sessions.":
+        "ATTENZIONE: non ho la conferma che la macchina di Colab sia spenta. Controlla su colab.research.google.com, in Runtime > Gestisci sessioni.",
+    "Google Colab needs Python 3.12 or later on this PC.":
+        "Google Colab richiede Python 3.12 o successivo su questo PC.",
+    "Installing the Colab tools":
+        "Installo gli strumenti di Colab",
+    "Could not install the Colab tools: ":
+        "Installazione degli strumenti di Colab non riuscita: ",
+    "The Colab connection stopped: see runtime/colab/colab.log for details.":
+        "Il collegamento a Colab si è interrotto: i dettagli sono in runtime/colab/colab.log.",
+    "Google sign-in could not be saved: you will be asked again next time.":
+        "Non ho potuto salvare l'accesso a Google: ti verrà richiesto la prossima volta.",
+    "The AI model cannot be downloaded: {e}. It may have been removed: choose another one in the .env file.":
+        "Non riesco a scaricare il modello AI: {e}. Forse è stato rimosso: scegline un altro nel file .env.",
+    "The site does not declare the model size: write it in MODEL_SIZE in the .env file.":
+        "Il sito non dichiara la dimensione del modello: scrivila in MODEL_SIZE nel file .env.",
+    "The file is no longer available ({e}): {url}. If it is the AI model, choose another one in the .env file.":
+        "Il file non è più disponibile ({e}): {url}. Se è il modello AI, scegline un altro nel file .env.",
+    "Loading the AI model into memory":
+        "Carico il modello AI in memoria",
+    "Signed in to Google":
+        "Accesso a Google riuscito",
+    "GPU ready: {name}":
+        "GPU pronta: {name}",
+    "Preparing the Colab machine":
+        "Preparo la macchina di Colab",
+    "AI model loaded: {n:.0%} on the graphics card":
+        "Modello AI caricato: {n:.0%} sulla scheda video",
+    "Translating the first lines...":
+        "Traduco le prime righe...",
+    "Preparing the AI":
+        "Preparo l'AI",
+    "Everything is already translated in this output folder: the AI was not started.":
+        "In questa cartella di output è già tutto tradotto: l'AI non è stata avviata.",
+    "Sign in with Google": "Accedi con Google",
+    "Not signed in": "Accesso non effettuato",
+    "Cancel": "Annulla",
 }

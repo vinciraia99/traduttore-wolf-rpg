@@ -2,3 +2,5 @@
 *.sh text eol=lf
 *.bat text eol=crlf
 *.png binary
+*.exe binary
+vendor/*.txt -text

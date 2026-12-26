@@ -10,13 +10,14 @@
 | | |
 | --- | --- |
 | ![Folders step](docs/1-folders.png) | ![Language step](docs/2-language.png) |
-| ![Corrections step](docs/4-corrections.png) | ![Result step](docs/5-result.png) |
+| ![Preparing the AI on Google Colab](docs/3-preparing.png) | ![Corrections step](docs/4-corrections.png) |
+| ![Result step](docs/5-result.png) | |
 
-The game shown is a small invented example, with sample translations written for the screenshots.
+The game shown is a small invented example, with sample translations and progress values made for the screenshots.
 
 </details>
 
-Translates games made with **WOLF RPG Editor** using an AI that runs on your own PC. Game text is never sent to an external service. The interface is available in English and Italian: switch it at the bottom of the sidebar.
+Translates games made with **WOLF RPG Editor** using an AI that runs on your own PC. Game text never leaves your PC, unless you choose Google Colab. The interface is available in English and Italian: switch it at the bottom of the sidebar.
 
 ### Getting started
 
@@ -29,12 +30,38 @@ On first run the program downloads portable Ollama and the AI model by itself: a
 ### The steps
 
 1. **Folders**: pick the game and where to save the translated copy. The original is never modified.
-2. **Language**: pick the source and target languages (Italian, English, Spanish, French, German). A couple of lines about the characters improve the result a lot.
-3. **Translation**: stop and resume whenever you like, even after closing the program. The history shows every line as it is translated.
+2. **Language**: pick the source and target languages (Italian, English, Spanish, French, German) and where the AI runs: on this PC, the default, or on Google Colab. A couple of lines about the characters improve the result a lot.
+3. **Translation**: stop and resume whenever you like, even after closing the program. While the AI gets ready you see each step with its progress and time; then the history shows every line as it is translated.
 4. **Corrections**: search and edit the text. Lines that need checking are shown in orange.
 5. **Result**: the game is written, then read back to confirm it. You can launch it from here.
 
-To resume, pick the same game and the same output folder. Each target language has its own memory, stored in `_traduzione` inside the output folder.
+To resume, pick the same game and the same output folder. Each target language has its own memory, stored in `_traduzione` inside the output folder. If everything is already translated, the AI is not started; to translate from scratch, pick a new output folder.
+
+### Changing the AI model
+
+AI models can disappear from the sites that host them. For this reason their names and addresses are in the `.env` file, in the program folder, and not in the code: open it with a text editor, change the lines and restart the program. Each line is explained in the file.
+
+- **A `.gguf` file:** write its direct link in `MODEL_URL` and a new name in `MODEL_NAME`; update `MODEL_SIZE` and `MODEL_SHA256`, or leave them empty.
+- **A model from the [Ollama library](https://ollama.com/library):** write its name in `MODEL_NAME` and leave `MODEL_URL` empty.
+
+`.env` files usually hold passwords and are not published. This one is in the repository on purpose: it only contains public addresses, and everyone needs it to replace a missing model. Do not write passwords or keys in it.
+
+### Google Colab (optional)
+
+If your graphics card is not powerful enough, choose "On Google Colab" in the Language step.
+
+1. Press "Sign in with Google" and confirm in the browser. If you skip this, sign-in opens when the translation starts.
+2. Start the translation. The app installs Google's Colab tools into the `runtime` folder the first time, then prepares the machine.
+3. The machine is turned off when the translation ends, stops or fails. If the app cannot confirm it, a warning appears under "Details".
+
+The sign-in is kept in the system's credential store, not in the program folder. "Sign out of Google" removes it from your PC; to revoke the permission too, use the connected apps page of your Google account.
+
+
+- Python 3.12 or later is needed on your PC. Google officially supports its Colab tools only on Linux and macOS; they also worked on Windows in our test, without WSL.
+- Game text and your notes are sent to Google's servers.
+- Google's sign-in page also asks for access to Google Cloud and to the Drive files created with the app: these are the permissions of Google's own Colab tools. The app only uses Colab.
+- On paid plans the machine uses compute units. On free accounts a GPU may be refused and sessions may be closed at any time.
+- Every session downloads the AI again on the Colab machine. In our test with a free T4 GPU, the first lines arrived after about 11 minutes, followed by about 20 lines per minute.
 
 ### Requirements
 
@@ -57,25 +84,32 @@ To resume, pick the same game and the same output folder. Each target language h
 | The download stops | Press "Resume" |
 | "Ollama did not start" | Check `runtime/ollama.log` |
 | Japanese text shows as empty boxes (Linux) | Install a Japanese font, for example `fonts-noto-cjk` on Debian and Ubuntu |
-| Translation is very slow | Close games and programs that use the graphics card |
+| Translation is very slow | Close games and programs that use the graphics card, or try Google Colab |
+| The AI model is no longer available | Choose another one in the `.env` file |
+| The Colab connection stopped | Press "Resume"; details are in `runtime/colab/colab.log` |
 | A name changes between scenes | Add it to the glossary, in the advanced options of step 2, before translating |
+
+### Automatic checks
+
+Every week a GitHub workflow downloads the Ollama files, verifies them and discards them. If they are no longer available it looks for a newer version; it also checks for new UberWolf releases. Changes are proposed for review, never applied directly. The versions in use are in `downloads.json`.
 
 ### Credits
 
 - [Ollama](https://github.com/ollama/ollama)
-- [UberWolf](https://github.com/Sinflower/UberWolf) and [WolfTL](https://github.com/Sinflower/WolfTL) by Sinflower
+- [UberWolf](https://github.com/Sinflower/UberWolf), included in `vendor` under its [MIT license](vendor/UberWolf-LICENSE.txt), and [WolfTL](https://github.com/Sinflower/WolfTL) by Sinflower
+- [Google Colab CLI](https://pypi.org/project/google-colab-cli/), installed only if you use Colab
 - [wolftrans](https://github.com/elizagamedev/wolftrans), for documenting the file formats
 - [Gemma4-12B-Uncensored-HauhauCS-1.5M-GGUF](https://www.modelscope.ai/models/satgeze/Gemma4-12B-Uncensored-HauhauCS-1.5M-GGUF)
 
 ### License
 
-The code is released under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may use, modify and share it for noncommercial purposes; commercial use is not allowed. Anyone distributing a copy must include the license and the "Required Notice" line at the bottom of this page. Ollama, UberWolf and the AI models are downloaded separately and have their own licenses.
+The code is released under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may use, modify and share it for noncommercial purposes; commercial use is not allowed. Anyone distributing a copy must include the license and the "Required Notice" line at the bottom of this page. UberWolf is included under its own MIT license. Ollama and the AI models are downloaded separately and have their own licenses.
 
 ---
 
 ## Italiano
 
-Traduce i giochi fatti con **WOLF RPG Editor** usando un'AI che gira sul tuo PC. I testi del gioco non vengono inviati a nessun servizio esterno. L'interfaccia è in inglese e in italiano: si cambia in fondo alla barra laterale.
+Traduce i giochi fatti con **WOLF RPG Editor** usando un'AI che gira sul tuo PC. I testi del gioco non escono dal tuo PC, a meno che tu non scelga Google Colab. L'interfaccia è in inglese e in italiano: si cambia in fondo alla barra laterale.
 
 ### Avvio
 
@@ -88,12 +122,38 @@ La prima volta il programma scarica da solo Ollama portable e il modello AI: cir
 ### I passi
 
 1. **Cartelle**: scegli il gioco e dove salvare la copia tradotta. L'originale non viene mai modificato.
-2. **Lingua**: scegli da quale lingua e in quale tradurre. Due righe di note sui personaggi migliorano molto il risultato.
-3. **Traduzione**: puoi fermarti e riprendere quando vuoi, anche dopo aver chiuso il programma. La cronologia mostra ogni testo appena tradotto.
+2. **Lingua**: scegli da quale lingua e in quale tradurre, e dove far lavorare l'AI: su questo PC, la scelta predefinita, o su Google Colab. Due righe di note sui personaggi migliorano molto il risultato.
+3. **Traduzione**: puoi fermarti e riprendere quando vuoi, anche dopo aver chiuso il programma. Mentre l'AI si prepara vedi ogni passaggio con avanzamento e tempo; poi la cronologia mostra ogni testo appena tradotto.
 4. **Correzioni**: cerca e modifica i testi. Quelli da controllare sono in arancione.
 5. **Risultato**: il gioco viene scritto e riletto per conferma. Da qui puoi avviarlo.
 
-Per riprendere una traduzione scegli lo stesso gioco e la stessa cartella di output. Ogni lingua ha la sua memoria, in `_traduzione` dentro la cartella di output.
+Per riprendere una traduzione scegli lo stesso gioco e la stessa cartella di output. Ogni lingua ha la sua memoria, in `_traduzione` dentro la cartella di output. Se è già tutto tradotto l'AI non viene avviata; per tradurre da capo scegli una cartella di output nuova.
+
+### Cambiare il modello AI
+
+I modelli AI possono sparire dai siti che li ospitano. Per questo nomi e indirizzi stanno nel file `.env`, nella cartella del programma, e non nel codice: aprilo con un editor di testo, cambia le righe e riavvia il programma. Ogni riga è spiegata nel file.
+
+- **Un file `.gguf`:** scrivi il link diretto in `MODEL_URL` e un nome nuovo in `MODEL_NAME`; aggiorna `MODEL_SIZE` e `MODEL_SHA256`, oppure lasciali vuoti.
+- **Un modello della [libreria di Ollama](https://ollama.com/library):** scrivi il nome in `MODEL_NAME` e lascia vuoto `MODEL_URL`.
+
+Di solito i file `.env` contengono password e non si pubblicano. Questo è nella repository di proposito: contiene solo indirizzi pubblici e serve a chiunque debba sostituire un modello sparito. Non scriverci password o chiavi.
+
+### Google Colab (facoltativo)
+
+Se la tua scheda video non è abbastanza potente, nel passo Lingua scegli "Su Google Colab".
+
+1. Premi "Accedi con Google" e conferma nel browser. Se salti questo passaggio, l'accesso si apre quando avvii la traduzione.
+2. Avvia la traduzione. La prima volta l'app installa gli strumenti Colab di Google nella cartella `runtime`, poi prepara la macchina.
+3. La macchina viene spenta quando la traduzione finisce, si ferma o va in errore. Se l'app non ne ha la conferma, trovi un avviso in "Dettagli".
+
+L'accesso resta nel portachiavi del sistema, non nella cartella del programma. "Esci da Google" lo toglie dal PC; per revocare anche il permesso, usa la pagina delle app collegate del tuo account Google.
+
+
+- Sul PC serve Python 3.12 o successivo. Google supporta ufficialmente i suoi strumenti Colab solo su Linux e macOS; nella nostra prova hanno funzionato anche su Windows, senza WSL.
+- I testi del gioco e le tue note vengono inviati ai server di Google.
+- La pagina di accesso chiede anche l'accesso a Google Cloud e ai file di Drive creati con l'app: sono i permessi degli strumenti Colab di Google. L'app usa solo Colab.
+- Nei piani a pagamento la macchina consuma unità di calcolo. Con un account gratuito la GPU può essere rifiutata e la sessione chiusa in qualsiasi momento.
+- A ogni sessione l'AI viene riscaricata sulla macchina di Colab. Nella nostra prova con una GPU T4 gratuita le prime righe sono arrivate dopo circa 11 minuti, poi circa 20 righe al minuto.
 
 ### Requisiti
 
@@ -116,12 +176,18 @@ Per riprendere una traduzione scegli lo stesso gioco e la stessa cartella di out
 | Il download si ferma | Premi "Riprendi" |
 | "Ollama non si è avviato" | Guarda `runtime/ollama.log` |
 | Il giapponese appare come quadratini (Linux) | Installa un font giapponese, per esempio `fonts-noto-cjk` su Debian e Ubuntu |
-| La traduzione è molto lenta | Chiudi giochi e programmi che usano la scheda video |
+| La traduzione è molto lenta | Chiudi giochi e programmi che usano la scheda video, oppure prova Google Colab |
+| Il modello AI non è più disponibile | Scegline un altro nel file `.env` |
+| Il collegamento a Colab si è interrotto | Premi "Riprendi"; i dettagli sono in `runtime/colab/colab.log` |
 | Un nome cambia da una scena all'altra | Aggiungilo al glossario, nelle opzioni avanzate del passo 2, prima di tradurre |
+
+### Controlli automatici
+
+Ogni settimana una procedura su GitHub scarica i file di Ollama, li verifica e li butta. Se non sono più disponibili cerca una versione più recente; controlla anche se esce un nuovo UberWolf. Le modifiche vengono proposte per la revisione, mai applicate direttamente. Le versioni in uso sono in `downloads.json`.
 
 ### Licenza
 
-Il codice è distribuito con la [PolyForm Noncommercial License 1.0.0](LICENSE.md). Puoi usarlo, modificarlo e condividerlo per scopi non commerciali; l'uso commerciale non è permesso. Chi ne distribuisce una copia deve includere la licenza e la riga "Required Notice" in fondo a questa pagina. Ollama, UberWolf e i modelli AI vengono scaricati a parte e hanno le loro licenze.
+Il codice è distribuito con la [PolyForm Noncommercial License 1.0.0](LICENSE.md). Puoi usarlo, modificarlo e condividerlo per scopi non commerciali; l'uso commerciale non è permesso. Chi ne distribuisce una copia deve includere la licenza e la riga "Required Notice" in fondo a questa pagina. UberWolf è incluso con la sua licenza MIT. Ollama e i modelli AI vengono scaricati a parte e hanno le loro licenze.
 
 ---
 

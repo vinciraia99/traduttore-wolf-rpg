@@ -4,6 +4,7 @@ Non usa e non modifica un'eventuale installazione di Ollama già presente: ha
 la sua porta e la sua cartella dei modelli.
 """
 import hashlib
+import json
 import os
 import platform
 import shutil
@@ -24,33 +25,45 @@ PORT = 11535
 WINDOWS = os.name == "nt"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
-_RELEASE = "https://github.com/ollama/ollama/releases/download/v0.40.26/"
-OLLAMA = {
-    "windows": {"file": "ollama-windows-amd64.zip", "size": 1812044673,
-                "sha256": "29af00634c3e9122d0c48bc4973b96b5a1fd62ce359b0a25043c36c522bfc891"},
-    "x86_64": {"file": "ollama-linux-amd64.tar.zst", "size": 1757318934,
-               "sha256": "af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d"},
-    "aarch64": {"file": "ollama-linux-arm64.tar.zst", "size": 1822722683,
-                "sha256": "9be76f2e6c315b9d60b4a4bdcf6620e91bb742ab238f0daffb71a4c8e110aaaa"},
-}["windows" if WINDOWS else "aarch64" if platform.machine() in ("aarch64", "arm64") else "x86_64"]
-# Estrae i giochi impacchettati (.wolf); progetto di Sinflower, licenza MIT
-UBERWOLF = {
-    "url": "https://github.com/Sinflower/UberWolf/releases/download/v0.6.4/UberWolfCli.exe",
-    "size": 1827328,
-    "sha256": "0c9645733ae9544df11ee0c859a7f2cb51aa547d5d13f7935cb480bdab96fb3a",
-}
-DEFAULT_MODEL = "gemma4-hauhau:12b"
+# Versioni e impronte stanno in downloads.json, che la pipeline settimanale (aggiorna.py) sa aggiornare
+_OLLAMA = json.loads((Path(__file__).resolve().parent / "downloads.json").read_text("utf-8"))["ollama"]
+
+
+def ollama_file(info, system):
+    """Nome, dimensione, impronta e indirizzo di Ollama per un sistema."""
+    item = info["files"][system]
+    return {**item, "url": info["url"].format(version=info["version"], file=item["file"])}
+
+
+OLLAMA = ollama_file(_OLLAMA, "windows" if WINDOWS else
+                     "aarch64" if platform.machine() in ("aarch64", "arm64") else "x86_64")
+
+
+def read_env(path):
+    """Righe NOME=valore; quelle vuote e i commenti si saltano. Senza file restituisce un dizionario vuoto."""
+    try:
+        lines = Path(path).read_text("utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return {}
+    pairs = (ln.split("=", 1) for ln in lines if "=" in ln and not ln.lstrip().startswith("#"))
+    return {k.strip(): v.strip().strip("\"'") for k, v in pairs}
+
+
+# I modelli stanno in .env, che è pubblico e nella repository: se uno sparisce si cambia lì, non nel codice
+ENV = read_env(Path(__file__).resolve().parent / ".env")
+DEFAULT_MODEL = ENV.get("MODEL_NAME") or "gemma4:12b"
 # Modelli importati da un file GGUF; tutti gli altri nomi passano da "ollama pull"
-GGUF = {
-    DEFAULT_MODEL: {
-        "url": "https://www.modelscope.ai/models/satgeze/Gemma4-12B-Uncensored-HauhauCS-1.5M-GGUF"
-               "/resolve/master/gemma4-12b-uncensored-1.5M-Q4.gguf",
-        "size": 7381381920,
-        "sha256": "47a286af2c4cb8b914e190040c56ee3e0f189083c9da8c85efe3ecef8d991ae4",
-        "modelfile": "FROM ./{file}\nRENDERER gemma4\nPARSER gemma4\nPARAMETER num_ctx 8192\n",
-    },
-}
-MODELS = [DEFAULT_MODEL, "gemma4:12b", "gemma4:26b", "qwen3.5:9b"]
+GGUF = {}
+if ENV.get("MODEL_URL"):
+    _format = ENV.get("MODEL_FORMAT")
+    GGUF[DEFAULT_MODEL] = {
+        "url": ENV["MODEL_URL"],
+        "size": int(ENV.get("MODEL_SIZE") or 0) if (ENV.get("MODEL_SIZE") or "0").isdigit() else 0,
+        "sha256": ENV.get("MODEL_SHA256", "").lower(),
+        "modelfile": "FROM ./{file}\n" + (f"RENDERER {_format}\nPARSER {_format}\n" if _format else "")
+                     + "PARAMETER num_ctx 8192\n",
+    }
+MODELS = list(dict.fromkeys([DEFAULT_MODEL, *filter(None, map(str.strip, ENV.get("OTHER_MODELS", "").split(",")))]))
 
 
 def need_space(folder, size):
@@ -60,11 +73,24 @@ def need_space(folder, size):
                              disk=Path(folder).anchor, need=size / 1e9, free=free / 1e9))
 
 
+def remote_size(url):
+    """Dimensione dichiarata dal sito, quando .env non la indica."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "wolf-translator"}), timeout=60) as r:
+            size = int(r.headers.get("Content-Length") or 0)
+    except (OSError, ValueError) as e:
+        raise RuntimeError(T("The AI model cannot be downloaded: {e}. It may have been removed: "
+                             "choose another one in the .env file.", e=e)) from None
+    if not size:
+        raise RuntimeError(T("The site does not declare the model size: write it in MODEL_SIZE in the .env file."))
+    return size
+
+
 def download(url, dest, size, sha256, progress, stop):
     """Scarica con ripresa da dove si era interrotto e controlla l'hash."""
     dest = Path(dest)
     part = dest.with_name(dest.name + ".part")
-    errors = 0
+    errors = best = 0
     while (have := part.stat().st_size if part.exists() else 0) < size:
         req = urllib.request.Request(url, headers={"User-Agent": "wolf-translator", "Range": f"bytes={have}-"})
         try:
@@ -76,8 +102,14 @@ def download(url, dest, size, sha256, progress, stop):
                     f.write(block)
                     have += len(block)
                     progress(have, size)
+            if have < size:                    # connessione chiusa prima, o file più corto del previsto
+                raise OSError(f"{have} / {size} bytes")
         except (OSError, urllib.error.URLError) as e:
-            errors += 1
+            if getattr(e, "code", None) in (401, 403, 404, 410):       # il file non c'è più: inutile insistere
+                raise RuntimeError(T("The file is no longer available ({e}): {url}. If it is the AI model, "
+                                     "choose another one in the .env file.", e=e, url=url)) from None
+            errors = 1 if have > best else errors + 1      # finché si va avanti si continua a riprendere
+            best = max(best, have)
             if errors > 5:
                 raise RuntimeError(T("Download failed: {e}. Try again: it resumes where it stopped.", e=e)) from None
             time.sleep(3)
@@ -87,17 +119,10 @@ def download(url, dest, size, sha256, progress, stop):
             if stop():
                 raise traduci.Stopped
             digest.update(block)
-    if digest.hexdigest() != sha256:
+    if sha256 and digest.hexdigest() != sha256:
         part.unlink()
         raise RuntimeError(T("The downloaded file is damaged ({name}): try again.", name=dest.name))
     part.replace(dest)
-
-
-def ensure_uberwolf(progress, stop=lambda: False):
-    if not traduci.UBERWOLF.exists():
-        traduci.UBERWOLF.parent.mkdir(exist_ok=True)
-        download(UBERWOLF["url"], traduci.UBERWOLF, UBERWOLF["size"], UBERWOLF["sha256"],
-                 lambda a, b: progress(T("Downloading UberWolf"), a, b), stop)
 
 
 class Runtime:
@@ -109,16 +134,18 @@ class Runtime:
         self.client = traduci.Ollama(f"http://127.0.0.1:{port}")
         # USERPROFILE e HOME: altrimenti Ollama crea la cartella .ollama nel profilo dell'utente
         self.env = {**os.environ, "OLLAMA_HOST": f"127.0.0.1:{port}", "OLLAMA_MODELS": str(self.dir / "models"),
+                    "OLLAMA_LOAD_TIMEOUT": "20m",   # su Colab il disco è lento: servono quasi 5 minuti
                     **dict.fromkeys(("USERPROFILE", "LOCALAPPDATA", "HOME"), str(self.dir / "home"))}
-        self.proc = None
+        self.proc, self.on_gpu = None, 0
 
     def missing(self, model=DEFAULT_MODEL):
         """Byte ancora da scaricare, per avvisare prima di iniziare."""
         size = 0 if self.exe.exists() else OLLAMA["size"]
         name, _, tag = model.partition(":")
         # Ollama cambia ogni tanto il percorso dei registri: basta trovare .../<nome>/<versione>
-        found = any((self.dir / "models").glob(f"manifests*/*/library/{name}/{tag or 'latest'}")) if name else True
-        return size + (0 if found else GGUF.get(model, {"size": 8_000_000_000})["size"])
+        where = {0: f"*/library/{name}", 1: f"*/{name}"}.get(name.count("/"), name)
+        found = any((self.dir / "models").glob(f"manifests*/{where}/{tag or 'latest'}")) if name else True
+        return size + (0 if found else GGUF.get(model, {}).get("size") or 8_000_000_000)
 
     def ensure(self, model, progress, stop=lambda: False):
         (self.dir / "home").mkdir(parents=True, exist_ok=True)
@@ -127,6 +154,8 @@ class Runtime:
         self.start()
         if model not in (names := self.client.models()) and model + ":latest" not in names:
             self._model(model, progress, stop)
+        progress(T("Loading the AI model into memory"), 0, 0)
+        self.on_gpu = self.client.load(model)
         return self.client
 
     def _install(self, progress, stop):
@@ -135,7 +164,7 @@ class Runtime:
         need_space(self.dir, OLLAMA["size"] * 4)
         archive, tmp = self.dir / OLLAMA["file"], self.dir / "ollama.tmp"
         if not archive.exists():
-            download(_RELEASE + OLLAMA["file"], archive, OLLAMA["size"], OLLAMA["sha256"],
+            download(OLLAMA["url"], archive, OLLAMA["size"], OLLAMA["sha256"],
                      lambda a, b: progress(T("Downloading portable Ollama"), a, b), stop)
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -190,10 +219,13 @@ class Runtime:
                 progress(T("Downloading model {model}", model=model), done, total)
             self.client.pull(model, show)
             return
-        need_space(self.dir, info["size"] * 2 + 1_000_000_000)
-        gguf, modelfile = self.dir / "modello.gguf", self.dir / "Modelfile"
+        size = info["size"] or remote_size(info["url"])
+        need_space(self.dir, size * 2 + 1_000_000_000)
+        # Il nome dipende dall'indirizzo: cambiando modello non si riprende il download di un altro file
+        gguf = self.dir / f"modello-{hashlib.sha256(info['url'].encode()).hexdigest()[:8]}.gguf"
+        modelfile = self.dir / "Modelfile"
         if not gguf.exists():
-            download(info["url"], gguf, info["size"], info["sha256"],
+            download(info["url"], gguf, size, info["sha256"],
                      lambda a, b: progress(T("Downloading the AI model"), a, b), stop)
         progress(T("Preparing the AI model"), 0, 0)
         modelfile.write_text(info["modelfile"].format(file=gguf.name), "utf-8")

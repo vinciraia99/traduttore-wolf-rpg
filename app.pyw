@@ -12,6 +12,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 import ai
+import colab
 import lingua
 import traduci
 from lingua import T
@@ -46,6 +47,9 @@ class App(tk.Tk):
         self.step = self.reached = 0
         self.project, self.result, self.rows = None, None, {}
         self.runtime = ai.Runtime()
+        self.cloud = colab.Runtime(log=self.log)
+        self.steps, self.drawn = [], -1        # passaggi della preparazione dell'AI
+        self.waiting = None                    # (testo, inizio) di un'attesa senza percentuale
         try:
             self.cfg = json.loads(SETTINGS.read_text("utf-8"))
         except (OSError, ValueError):
@@ -161,7 +165,7 @@ class App(tk.Tk):
             self._on_saved(list(self.project.memory["texts"].items())[-200:])
         if step >= 2:
             self._on_done()
-            if phase == 4:
+            if self.phase == 4:
                 self._on_bar(1, T("Translation complete. Press Next to review it."))
         if step == 4:
             self._show_result(self.result)
@@ -264,7 +268,7 @@ class App(tk.Tk):
     # -------------------------------------------------------- passo 2: lingua
 
     def _page_language(self, page):
-        self._title(page, T("Choose the language"), T("The AI runs on your PC: game text is never sent to anyone."))
+        self._title(page, T("Choose the language"), T("Choose which language to translate from and into, and where the AI runs."))
         row = ttk.Frame(page)
         row.pack(fill="x")
         self.source = tk.StringVar(value=self.cfg.get("source", "Automatica"))
@@ -275,6 +279,24 @@ class App(tk.Tk):
             box.pack(side="left", padx=(0, 24))
             ttk.Label(box, text=title, font=(FONT, 10, "bold")).pack(anchor="w", pady=(0, 4))
             self._choice(box, var, options).pack()
+        ttk.Label(page, text=T("Where the AI runs"), font=(FONT, 10, "bold")).pack(anchor="w", pady=(16, 2))
+        row = ttk.Frame(page)
+        row.pack(fill="x")
+        self.engine = tk.StringVar(value=self.cfg.get("engine", "local"))
+        for value, text in (("local", T("On this PC (recommended)")), ("colab", T("On Google Colab"))):
+            tk.Radiobutton(row, text=text, value=value, variable=self.engine, command=self._show_need, bg=BG, fg=INK,
+                           activebackground=BG, selectcolor="white", font=(FONT, 9), bd=0,
+                           highlightthickness=0).pack(side="left", padx=(0, 18))
+        self.gpu = tk.StringVar(value=self.cfg.get("gpu", "T4"))
+        self.gpu_box = ttk.Frame(row)
+        ttk.Label(self.gpu_box, text="GPU").pack(side="left", padx=(0, 6))
+        ttk.Combobox(self.gpu_box, textvariable=self.gpu, values=colab.GPUS, state="readonly", width=6).pack(side="left")
+        self.account = ttk.Button(self.gpu_box, command=self._google)
+        self.account.pack(side="left", padx=12)
+        self.account_state = ttk.Label(self.gpu_box)
+        self.account_state.pack(side="left")
+        self.where = ttk.Label(page, wraplength=self.px(880))
+        self.where.pack(anchor="w", pady=(4, 0))
         ttk.Label(page, text=T("Notes about the game (optional, but they improve the result a lot)"),
                   font=(FONT, 10, "bold")).pack(anchor="w", pady=(18, 2))
         ttk.Label(page, text=T("Who the characters are, whether they are male or female, the tone of the story."),
@@ -292,7 +314,7 @@ class App(tk.Tk):
         left.pack(side="left", anchor="n", padx=(0, 24))
         right.pack(side="left", fill="both", expand=True)
         ttk.Label(left, text=T("AI model")).pack(anchor="w")
-        self.model = tk.StringVar(value=self.cfg.get("model", ai.DEFAULT_MODEL))
+        self.model = tk.StringVar(value=self.cfg.get("model") or ai.DEFAULT_MODEL)
         ttk.Combobox(left, textvariable=self.model, values=ai.MODELS, width=24).pack(anchor="w", pady=(2, 8))
         self.model.trace_add("write", lambda *_: self._show_need())
         self.cats = {}
@@ -332,7 +354,40 @@ class App(tk.Tk):
         else:
             self.extra.pack_forget()
 
+    def _google(self):
+        """Un solo pulsante: accedi, annulla l'accesso in corso oppure esci, secondo lo stato."""
+        if self.busy:
+            self.halt = True
+            self.account.configure(state="disabled")
+            return
+        if self.cloud.signed_in:
+            self._run(self.cloud.logout)
+        else:
+            self._run(self.cloud.login, lambda: self.halt)
+        self._show_account()
+
+    def _show_account(self):
+        inside = self.cloud.signed_in
+        if self.busy and not inside:
+            button, text, color = T("Cancel"), T("Waiting for Google sign-in in the browser") + "...", SOFT
+        elif inside:
+            button, text, color = T("Sign out of Google"), "✓  " + T("Signed in to Google"), GREEN
+        else:
+            button, text, color = T("Sign in with Google"), T("Not signed in"), SOFT
+        self.account.configure(text=button, state="disabled" if self.busy and inside else "normal")
+        self.account_state.configure(text=text, foreground=color)
+
     def _show_need(self):
+        if self.engine.get() == "colab":
+            self.gpu_box.pack(side="left")
+            self._show_account()
+            self.where.configure(foreground=AMBER, text=T(
+                "Game text is sent to Google's servers. A Google account is needed: sign-in opens in the browser. "
+                "On paid plans the machine uses compute units while it is on; free GPUs may not be available."))
+            self.need.configure(text="")
+            return
+        self.gpu_box.pack_forget()
+        self.where.configure(foreground=SOFT, text=T("Game text never leaves your PC."))
         size = self.runtime.missing(self.model.get().strip())
         self.need.configure(text=T("The AI is downloaded the first time only: about {gb:.0f} GB, into the program folder.",
                                    gb=size / 1e9) if size else "")
@@ -344,7 +399,7 @@ class App(tk.Tk):
         row = ttk.Frame(page)
         row.pack(fill="x")
         self.phases = []
-        for name in (T("AI ready"), T("Game copy"), T("Reading text"), T("Translation")):
+        for name in (T("Game copy"), T("Reading text"), T("AI ready"), T("Translation")):
             label = ttk.Label(row, font=(FONT, 9))
             label.name = name
             label.pack(side="left", padx=(0, 26))
@@ -364,7 +419,8 @@ class App(tk.Tk):
         ttk.Label(page, text=T("Details"), foreground=SOFT).pack(side="bottom", anchor="w", pady=(8, 2))
         head = ttk.Frame(page)
         head.pack(fill="x", pady=(10, 4))
-        ttk.Label(head, text=T("Translation history"), font=(FONT, 10, "bold")).pack(side="left")
+        self.below = ttk.Label(head, text=T("Translation history"), font=(FONT, 10, "bold"))
+        self.below.pack(side="left")
         self.latest = ttk.Button(head, text=T("Go to latest"), command=lambda: self.history.see("end"))
         self.latest.pack(side="right")
         box = ttk.Frame(page)
@@ -378,6 +434,52 @@ class App(tk.Tk):
         self.history.pack(side="left", fill="both", expand=True)
         self.history.configure(yscrollcommand=self._history_moved)
         self.history_of = None
+        # Mentre l'AI si prepara non arrivano traduzioni: al posto della cronologia si vedono i passaggi
+        self.prep = tk.Text(box, state="disabled", wrap="word", font=(FONT, 10), relief="flat", padx=14, pady=10,
+                            highlightthickness=1, highlightbackground=LINE, cursor="arrow", spacing1=self.px(5))
+        for tag, color in (("ok", GREEN), ("now", ACCENT), ("bad", RED), ("soft", SOFT)):
+            self.prep.tag_configure(tag, foreground=color)
+
+    def _on_prep(self, label, detail=""):
+        """Nuovo passaggio della preparazione dell'AI, o avanzamento di quello in corso."""
+        if not self.steps or self.steps[-1]["label"] != label:
+            self._end_step()
+            self.steps.append({"label": label, "text": label, "start": time.time(), "end": None})
+        self.steps[-1]["detail"] = detail
+        self._draw_prep()
+
+    def _on_prepped(self, text):
+        """Il passaggio in corso è riuscito: al suo posto si mostra il risultato."""
+        if self.steps:
+            self.steps[-1]["text"] = text
+        self._end_step()
+        self._draw_prep()
+
+    def _end_step(self):
+        if self.steps and not self.steps[-1]["end"]:
+            self.steps[-1].update(end=time.time(), detail="")
+
+    def _draw_prep(self, failed=False):
+        self.prep.configure(state="normal")
+        self.prep.delete("1.0", "end")
+        for st in self.steps:
+            mark, tag = ("✓", "ok") if st["end"] else ("✕", "bad") if failed else ("●", "now")
+            n = int((st["end"] or time.time()) - st["start"])
+            self.prep.insert("end", mark + "  ", tag, st["text"] + st["detail"], "", f"   {n // 60}:{n % 60:02}\n", "soft")
+        self.prep.see("end")
+        self.prep.configure(state="disabled")
+
+    def _on_prep_view(self, on):
+        """Scambia la cronologia con i passaggi della preparazione."""
+        if on:
+            self.steps = []
+            self._draw_prep()
+            self.prep.place(relwidth=1, relheight=1)
+            self.latest.pack_forget()
+        else:
+            self.prep.place_forget()
+            self.latest.pack(side="right")
+        self.below.configure(text=T("Preparing the AI") if on else T("Translation history"))
 
     def _history_moved(self, first, last):
         self.history_bar.set(first, last)
@@ -414,33 +516,56 @@ class App(tk.Tk):
         def fetch(label, done, total):
             size = T("  {done:.1f} of {total:.1f} GB", done=done / 1e9, total=total / 1e9) if total else "..."
             put("bar", done / total if total else None, label + size)
-        client = self.runtime.ensure(cfg["model"], fetch, lambda: self.halt)
-        put("phase", 1)
-        if not traduci.data_dir(Path(cfg["game"])):
-            ai.ensure_uberwolf(fetch, lambda: self.halt)
         put("bar", None, T("Preparing the game copy..."))
         p = traduci.Project(cfg["game"], cfg["out"], self.log, cfg["target"])
         p.prepare()
-        put("phase", 2)
+        put("phase", 1)
         put("bar", None, T("Reading the game text..."))
         p.analyze(cfg["source"], [c for c, on in cfg["cats"].items() if on])
         self.project = p
-        put("phase", 3)
+        put("phase", 2)
         saved = len(p.memory["texts"])
         put("saved", list(p.memory["texts"].items())[-200:])
         glossary = dict(map(str.strip, ln.split("=", 1)) for ln in cfg["glossary"].splitlines() if "=" in ln)
-        t0 = time.time()
 
         def show(done, total, a, b):
-            left = (time.time() - t0) / done * (total - done) / 60
+            left = (time.time() - start[0]) / done * (total - done) / 60
             when = T("about {n:.1f} hours", n=left / 60) if left > 90 else T("about {n:.0f} minutes", n=left) \
                 if left >= 1.5 else T("about a minute")
             put("bar", (saved + done) / (saved + total),
                 T("{done} of {total} lines - {when} left", done=saved + done, total=saved + total, when=when))
             if b:
                 put("live", a, b)
-        put("bar", None, T("Loading the model: the first line takes a few seconds..."))
-        p.translate(client, cfg["model"], glossary, cfg["notes"], show, lambda: self.halt)
+        if not p.todo(glossary):
+            put("phase", 4)
+            put("bar", 1, T("Translation complete. Press Next to review it."))
+            self.log(T("Everything is already translated in this output folder: the AI was not started."))
+            return
+        remote = cfg.get("engine") == "colab"
+        model = cfg["model"] or ai.DEFAULT_MODEL   # vuoto = quello indicato in .env
+        runtime = self.cloud if remote else self.runtime
+        self.cloud.gpu = cfg.get("gpu", "T4")
+        self.cloud.stage = lambda text: put("prepped", text)
+
+        def prepare(label, done, total):
+            fetch(label, done, total)
+            put("prep", label, f"   {done / total:.0%}" if total else "")
+        put("prep_view", True)
+        try:
+            client = runtime.ensure(model, prepare, lambda: self.halt)
+            loaded = T("AI model loaded: {n:.0%} on the graphics card", n=runtime.on_gpu)
+            put("prepped", loaded)
+            self.log(loaded)
+            put("prep_view", False)
+            put("phase", 3)
+            put("bar", None, T("Translating the first lines..."))
+            start = [time.time()]
+            p.translate(client, model, glossary, cfg["notes"], show, lambda: self.halt)
+        finally:
+            if remote:                         # accesa consumerebbe unità anche senza lavorare
+                put("bar", None, T("Turning off the Colab machine..."))
+                if self.cloud.close():
+                    self.log(T("Colab machine turned off."))
         put("phase", 4)
         put("bar", 1, T("Translation complete. Press Next to review it."))
 
@@ -636,6 +761,15 @@ class App(tk.Tk):
                 getattr(self, "_on_" + kind)(*v)
         except queue.Empty:
             pass
+        if self.busy and self.steps and not self.steps[-1]["end"] and self.prep.winfo_ismapped():
+            if (n := int(time.time() - self.steps[-1]["start"])) != self.drawn:
+                self.drawn = n
+                self._draw_prep()
+        if self.waiting and self.busy and not self.halt:
+            text, since = self.waiting
+            seconds = int(time.time() - since)
+            if seconds >= 3:                   # nelle attese lunghe il tempo che scorre dice che non è bloccato
+                self.status.configure(text=f"{text}  {seconds // 60}:{seconds % 60:02}")
         self.after(80, self._poll)
 
     def _on_log(self, text):
@@ -648,6 +782,10 @@ class App(tk.Tk):
         self._phase(n)
 
     def _on_bar(self, value, text):
+        if value is not None:
+            self.waiting = None
+        elif not self.waiting or self.waiting[0] != text:
+            self.waiting = (text, time.time())
         if value is None:
             if str(self.bar["mode"]) != "indeterminate":
                 self.bar.configure(mode="indeterminate")
@@ -686,6 +824,7 @@ class App(tk.Tk):
         self._on_stopped()
         self.status.configure(text=T("An error occurred."))
         self._phase(self.phase, failed=True)
+        self._draw_prep(failed=True)
         self._on_log(T("ERROR: ") + text)
         messagebox.showerror(T("Error"), text)
 
@@ -695,13 +834,15 @@ class App(tk.Tk):
         if finished and self.step == 2:
             self.status.configure(text=T("Translation complete. Press Next to review it."))
         self.toggle.configure(text=T("Resume"), state="disabled" if finished else "normal")
+        self._show_account()
         self._refresh()
 
     # ---------------------------------------------------------- impostazioni
 
     def _save_cfg(self):
         self.cfg = {"ui": lingua.lang, "game": self.game.get().strip(), "out": self.out.get().strip(), "source": self.source.get(),
-                    "target": self.target.get(), "model": self.model.get().strip() or ai.DEFAULT_MODEL,
+                    "target": self.target.get(), "model": "" if (model := self.model.get().strip()) == ai.DEFAULT_MODEL else model,
+                    "engine": self.engine.get(), "gpu": self.gpu.get(),
                     "cats": {c: v.get() for c, v in self.cats.items()},
                     "glossary": self.gloss.get("1.0", "end-1c"), "notes": self.notes.get("1.0", "end-1c")}
         SETTINGS.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=1), "utf-8")
@@ -711,6 +852,7 @@ class App(tk.Tk):
             return
         self._save_edit()
         self._save_cfg()
+        self.cloud.close()
         self.runtime.close()
         self.destroy()
 
