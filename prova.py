@@ -15,10 +15,12 @@ from pathlib import Path
 import ai
 import colab
 import lingua
+import ortografia
 import traduci
 import wolf
 
 I = lambda n: struct.pack("<I", n)
+REAL_SPELLING = ortografia.misspelled
 
 
 class Maker:
@@ -56,8 +58,8 @@ class Maker:
         v = b"\x93" if self.new else b"\x90"
         return self.pack(b"\0W\0\0OL" + (b"\x55" if self.new else b"\0") + b"FC\0" + v, I(1) + ev + v)
 
-    def db(self, rows):
-        proj = I(1) + self.s("アイテム") + I(3) + self.s("名前") + self.s("値段") + self.s("画像")
+    def db(self, rows, name="アイテム"):
+        proj = I(1) + self.s(name) + I(3) + self.s("名前") + self.s("値段") + self.s("画像")
         proj += I(len(rows)) + b"".join(self.s(r[0]) for r in rows) + self.s("") + I(3) + b"\0\0\1"
         proj += I(3) + self.s("") * 3 + I(3) + I(0) * 3 + I(3) + I(0) * 3 + I(3) + I(0) * 3
         dat = I(1) + b"\xfe\xff\xff\xff" + I(0) + I(3) + I(2000) + I(1000) + I(2001) + I(len(rows))
@@ -98,8 +100,22 @@ class Fake:
         import json
         import re
         self.calls += 1
+        if "Translate:\n" not in user:         # domande sul gioco, fatte prima di tradurre
+            if '"briefing"' in system:
+                return json.dumps({"briefing": "Una storia di prova."})
+            if '"characters"' in system:
+                ask = json.loads(user.split("Characters:\n")[1])
+                return json.dumps({"characters": [{"id": c["id"], "name": "Nome", "gender": "male"} for c in ask]})
+            if '"wrong"' in system:
+                return json.dumps({"wrong": [w for w in user.split("\n") if w in ("mazsa", "seminigrato", "svenhire")]})
+            if '"fixes"' in system:
+                right = {"mazsa": "mazza", "seminigrato": "seminterrato"}
+                return json.dumps({"fixes": [{"id": i["id"], "right": [i["word"], right.get(i["word"], i["word"])]} for i in json.loads(user)]})
+            return json.dumps({"terms": [{"source": "Metal Bat", "translation": "mazsa"},
+                                         {"source": "assente", "translation": "x"}]})
+        self.asked = getattr(self, "asked", []) + [(system, i) for i in json.loads(user.split("Translate:\n")[1])["items"]]
         items = json.loads(user.split("Translate:\n")[1])["items"]
-        if self.calls == 2:
+        if len(self.asked) == len(items):      # la prima risposta a una traduzione è rotta
             return "{rotto"
         return json.dumps({"items": [{"id": i["id"], "text": "Perché è così, papà? " + " ".join(re.findall(r"<[xv]\d+>", i["text"]))}
                                      for i in items]})
@@ -159,6 +175,10 @@ assert _o.chat("x", "", "", .1) == ""
 assert traduci.protect("'s Attack rose!") == (": ", "Attack rose!", "", [])
 _p = traduci.Project(".", "x")
 _p.target = "Italiano"
+assert traduci.repause("KI\\.\\^LL ME", "UCCIDIMI") == "UC\\.\\^CIDIMI"          # pausa in mezzo a una parola
+assert traduci.PAUSE.sub("", "\\E\\.Hi yo\\.u") == "\\E\\.Hi you" and traduci.repause("a\\.", "b") == "b"
+assert traduci.is_text("DATA 0\\cself[30]", "variabile", "Inglese") and not traduci.is_text("BGM\\cself[3]", "variabile", "Inglese")
+assert _p._check("DOLORE{^}", ("", "IT HURTS", "", [])) is None                   # simboli inventati
 assert _p._check("alla正常e", ("", "normal", "", [])) is None
 assert _p._check("di <v0>", ("", "normal", "", [])) is None
 # compressione vera (con ripetizioni sovrapposte) e cifratura 2.x
@@ -176,6 +196,84 @@ def check_texts():
     assert used == set(lingua.IT), f"testi senza versione italiana o inutilizzati: {used ^ set(lingua.IT)}"
     fields = lambda t: sorted(re.findall(r"{[^}]*}", t))
     assert all(fields(a) == fields(b) for a, b in lingua.IT.items()), "segnaposto diversi"
+
+
+def check_english(tmp):
+    """Gioco già in inglese: parole sole, nomi delle righe mostrati, chi parla, contesto ricavato dall'AI."""
+    ortografia.misspelled = lambda *_: None            # senza dizionario decide l'AI
+    game, m = tmp / "inglese", Maker(False)
+    (game / "Data/MapData").mkdir(parents=True)
+    (game / "Data/BasicData").mkdir()
+    face = lambda n: m.cmd(210, (500002, 2, n, 1))
+    say = lambda t: m.cmd(101, (), [t])
+    (game / "Data/MapData/Map001.mps").write_bytes(m.map([
+        face(0), say("I am tired of waiting."), face(2), say("Take the metal bat, quickly!"),
+        m.cmd(111, (2,)), m.cmd(401, (1,)), face(0), m.cmd(0), m.cmd(401, (2,)), face(1), m.cmd(0), m.cmd(499),
+        say("I am so tired."), face(0xFFFFFFFF), say("GO AWAY NOW"), say("GO AW\\.AY NOW"), say("(This is far\n too long)"),
+        m.cmd(210, (500007, 2), ["", "Keep going", "Yes"]), m.cmd(210, (500007, 2), ["", "Fight", "Run away now"]), m.cmd(150, (0x20, 1), ["Load"]),
+        m.cmd(150, (0x20, 2), ["Music/Effects\nby Someone"]), m.cmd(122, (3000000, 0), ["Save"])]))
+    (game / "Data/BasicData/CommonEvent.dat").write_bytes(m.common([m.cmd(250, (0, 1600000, 0xFFFFFFFD, 0x1200, 1), [""] * 4)]))
+    proj, dat = m.db([("アキ♀", 1, "a.png"), ("アキ♂", 1, "b.png"), ("Bob", 1, "c.png"), ("Rusty Old Key", 1, "d.png")], "顔グラフィック")
+    (game / "Data/BasicData/DataBase.project").write_bytes(proj)
+    (game / "Data/BasicData/DataBase.dat").write_bytes(dat)
+    p = traduci.Project(game, tmp / "inglese tradotto", lambda _: None)
+    p.prepare()
+    p.analyze()
+    assert p.source == "Inglese"
+    texts = {u.key: u for u in p.units}
+    assert {"Yes", "Load", "Music/Effects\nby Someone"} <= set(texts) and "Save" not in texts, set(texts)
+    assert texts["I am tired of waiting."].who == {"アキ♀"} and texts["I am so tired."].who == {"アキ♀", "アキ♂"}
+    assert not texts["GO AWAY NOW"].who
+    broken = traduci.Project(game, tmp / "inglese", lambda _: None)      # una riga impossibile non ferma le altre
+    broken.memory, broken.units, broken.source, broken.files = {"names": {}, "texts": {}}, p.units, p.source, p.files
+    broken.save_memory = lambda: None
+    broken.translate(type("Muto", (), {"chat": lambda *_: "{}"})(), "x")
+    assert len(broken.failed) == len(texts) and not broken.memory["texts"]
+    fake = Fake()
+    p.translate(fake, "x")
+    assert p.memory["context"] and p.memory["terms"] == {"metal bat": "mazza"}
+    assert p.memory["people"]["アキ♀"]["gender"] == "female" and p.memory["people"]["Bob"]["gender"] == "male"
+    asked = {i["text"]: (i.get("speaker"), system) for system, i in fake.asked}
+    assert "female" in asked["I am so tired."][0] and "(male)" in asked["I am so tired."][0]
+    assert "mazza" in asked["Take the metal bat, quickly!"][1] and "Una storia di prova." in asked["Yes"][1]
+    assert p.memory["texts"]["GO AWAY NOW"].isupper() and "\\." in p.memory["texts"]["GO AW\\.AY NOW"]
+    assert sum(i["text"] == "GO AWAY NOW" for _, i in fake.asked) == 1       # con e senza pausa: una domanda sola
+    # Le parole storpiate si correggono una per una: maiuscole, codici e parole giuste restano
+    p.checked, p.stuck = set(), set()
+    assert p._proof([("a", "Nel Seminigrato \\f[20]seminigrato, svenhire."), ("Mr. Seminigrato", None)]) == [
+        ("a", "Nel Seminterrato \\f[20]seminterrato, svenhire."), ("Mr. Seminigrato", None)]
+    assert p.stuck == {"svenhire"}
+    row = {"text": "I faint.", "kind": "dialogue", "who": "", "max": 0}
+    assert p._proofed([row], ["Sto per svenhire."], []) == ["Perché è così, papà?"]      # frase ritradotta
+    res = p.apply()
+    assert res["written"] and not res["errors"], res
+    # I nomi delle righe mostrati dal gioco si scrivono nel .project; il .dat si legge ancora
+    assert wolf.open_file(p.data / "BasicData/DataBase.project").types[0].rows[3].text.startswith("Perché".replace("é", "e"))
+    # Con le note dell'utente la trama non si ricava
+    q = traduci.Project(game, tmp / "inglese con note", lambda _: None)
+    q.prepare()
+    q.analyze()
+    q.translate(Fake(), "x", notes="Note mie")
+    assert "context" not in q.memory and q._about() == "Note mie"
+
+
+def check_spelling():
+    """Il dizionario del sistema, se c'è, distingue le parole storpiate da quelle giuste."""
+    assert not REAL_SPELLING(["Germania"], "Italian")
+    found = REAL_SPELLING(["seminigrato", "seminterrato", "nasconderlo"], "Italian")
+    assert found in (None, {"seminigrato"}), found
+    assert REAL_SPELLING(["x"], "Klingon") is None
+
+
+def check_models():
+    """Ogni scheda video riceve un modello che ci sta."""
+    models = {"piccolo": {"vram": 4}, "medio": {"vram": 6}, "grande": {"vram": 10}, "a mano": {"vram": 0}}
+    for vram, name in ((0, "piccolo"), (3.9, "piccolo"), (4, "piccolo"), (5.9, "medio"), (8, "medio"), (9.8, "grande"), (24, "grande")):
+        assert ai.best_model(vram, models) == name, (vram, name)
+    assert ai.best_model(4) in ai.MODELS and ai.MODELS[ai.best_model(4)]["vram"] == 4
+    for name, m in ai.MODELS.items():
+        assert not m["url"] or m["size"] and len(m["sha256"]) == 64, name
+    assert ai.video_memory() >= 0
 
 
 def check_uberwolf(tmp):
@@ -201,6 +299,7 @@ def check_uberwolf(tmp):
 
 
 check_texts()
+check_models()
 model = sys.argv[1] if len(sys.argv) > 1 else None
 runtime = ai.Runtime()
 client = runtime.ensure(model, lambda *_: None) if model else None
@@ -209,6 +308,9 @@ try:
         for new in (False, True):
             print(f"--- formato {'3.5' if new else '2.x'}")
             check(new, client or Fake(), model, Path(tmp))
+        print("--- gioco in inglese")
+        check_spelling()
+        check_english(Path(tmp))
         if ai.WINDOWS:
             print("--- estrazione con UberWolf")
             check_uberwolf(Path(tmp))

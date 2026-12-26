@@ -6,7 +6,7 @@ NAMES = {"en": "English", "it": "Italiano"}
 lang = "en"
 
 
-def T(text, **values):
+def T(text, /, **values):
     if lang == "it":
         text = IT.get(text, text)
     return text.format(**values) if values else text
@@ -39,10 +39,24 @@ IT = {
     "Choose the language": "Scegli la lingua",
     "Game language": "Lingua del gioco",
     "Translate into": "Traduci in",
-    "Notes about the game (optional, but they improve the result a lot)":
-        "Note sul gioco (facoltative, ma migliorano molto il risultato)",
-    "Who the characters are, whether they are male or female, the tone of the story.":
-        "Chi sono i personaggi, se sono maschi o femmine, che tono ha la storia.",
+    "Notes about the game (optional)": "Note sul gioco (facoltative)",
+    "Characters, their gender, the tone of the story. If you leave this empty, the AI works it out from the game.":
+        "Personaggi, il loro genere, il tono della storia. Se lasci vuoto, l'AI lo ricava dal gioco.",
+    "{model}, for a graphics card with {gb:.0f} GB": "{model}, per una scheda video da {gb:.0f} GB",
+    "{model}: no graphics card recognized, it will be slow":
+        "{model}: nessuna scheda video riconosciuta, sarà lento",
+    "This model is larger than the memory of your graphics card: it will be slow.":
+        "Questo modello è più grande della memoria della tua scheda video: sarà lento.",
+    "Chosen by the program": "Scelto dal programma",
+    "No AI model in the .env file.": "Nel file .env non c'è nessun modello AI.",
+    "Understanding the story": "Cerco di capire la storia",
+    "Recognizing the characters": "Riconosco i personaggi",
+    "Choosing the recurring words": "Scelgo le parole ricorrenti",
+    "No notes about the game: the AI understood this. {text}": "Nessuna nota sul gioco: l'AI ha capito questo. {text}",
+    "Characters: {names}.": "Personaggi: {names}.",
+    "not in the dictionary: {words}": "non è nel dizionario: {words}",
+    "Recurring words: {terms}.": "Parole ricorrenti: {terms}.",
+    "Spelling corrected: {a!r} → {b!r}": "Ortografia corretta: {a!r} → {b!r}",
     "Show advanced options": "Mostra opzioni avanzate",
     "AI model": "Modello AI",
     "Glossary, one term per line: original = translation": "Glossario, un termine per riga: originale = traduzione",
@@ -238,8 +252,8 @@ IT = {
         "Non ho potuto salvare l'accesso a Google: ti verrà richiesto la prossima volta.",
     "The AI model cannot be downloaded: {e}. It may have been removed: choose another one in the .env file.":
         "Non riesco a scaricare il modello AI: {e}. Forse è stato rimosso: scegline un altro nel file .env.",
-    "The site does not declare the model size: write it in MODEL_SIZE in the .env file.":
-        "Il sito non dichiara la dimensione del modello: scrivila in MODEL_SIZE nel file .env.",
+    "The site does not declare the model size: write it in its SIZE line in the .env file.":
+        "Il sito non dichiara la dimensione del modello: scrivila nella sua riga SIZE nel file .env.",
     "The file is no longer available ({e}): {url}. If it is the AI model, choose another one in the .env file.":
         "Il file non è più disponibile ({e}): {url}. Se è il modello AI, scegline un altro nel file .env.",
     "Loading the AI model into memory":

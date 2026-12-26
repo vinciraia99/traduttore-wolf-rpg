@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -49,21 +50,61 @@ def read_env(path):
     return {k.strip(): v.strip().strip("\"'") for k, v in pairs}
 
 
+def read_models(env):
+    """Modelli di .env, nell'ordine dei blocchi MODEL_<n>_... -> {nome: dati}"""
+    number = lambda text: int(text) if text.isdigit() else 0
+    models = {}
+    for n in sorted({int(m[1]) for k in env if (m := re.fullmatch(r"MODEL_(\d+)_NAME", k))}):
+        get = lambda field: env.get(f"MODEL_{n}_{field}", "")
+        if name := get("NAME"):
+            chat = get("FORMAT")
+            models[name] = {
+                "vram": number(get("VRAM")), "url": get("URL"), "size": number(get("SIZE")),
+                "sha256": get("SHA256").lower(),
+                "modelfile": "FROM ./{file}\n" + (f"RENDERER {chat}\nPARSER {chat}\n" if chat else "")
+                             + "PARAMETER num_ctx 8192\n"}
+    return models
+
+
 # I modelli stanno in .env, che è pubblico e nella repository: se uno sparisce si cambia lì, non nel codice
-ENV = read_env(Path(__file__).resolve().parent / ".env")
-DEFAULT_MODEL = ENV.get("MODEL_NAME") or "gemma4:12b"
-# Modelli importati da un file GGUF; tutti gli altri nomi passano da "ollama pull"
-GGUF = {}
-if ENV.get("MODEL_URL"):
-    _format = ENV.get("MODEL_FORMAT")
-    GGUF[DEFAULT_MODEL] = {
-        "url": ENV["MODEL_URL"],
-        "size": int(ENV.get("MODEL_SIZE") or 0) if (ENV.get("MODEL_SIZE") or "0").isdigit() else 0,
-        "sha256": ENV.get("MODEL_SHA256", "").lower(),
-        "modelfile": "FROM ./{file}\n" + (f"RENDERER {_format}\nPARSER {_format}\n" if _format else "")
-                     + "PARAMETER num_ctx 8192\n",
-    }
-MODELS = list(dict.fromkeys([DEFAULT_MODEL, *filter(None, map(str.strip, ENV.get("OTHER_MODELS", "").split(",")))]))
+MODELS = read_models(read_env(Path(__file__).resolve().parent / ".env"))
+
+
+def best_model(vram, models=None):
+    """L'ultimo modello che sta nella memoria video (in GB); senza una scheda adatta, il più piccolo."""
+    models = MODELS if models is None else models
+    rated = [n for n, m in models.items() if m["vram"]] or list(models)
+    if not rated:
+        raise RuntimeError(T("No AI model in the .env file."))
+    # Mezzo GB di tolleranza: una scheda "da 8 GB" ne dichiara spesso un po' meno
+    return next((n for n in reversed(rated) if models[n]["vram"] <= vram + .5), rated[0])
+
+
+def video_memory():
+    """GB della scheda video più grande, di qualsiasi marca; 0 se non si riesce a sapere."""
+    sizes = [0]
+    if WINDOWS:
+        import winreg
+        base = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+        for n in range(32):
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"{base}\{n:04}") as key:
+                    sizes.append(int(winreg.QueryValueEx(key, "HardwareInformation.qwMemorySize")[0]))
+            except (OSError, TypeError, ValueError):
+                pass
+    else:
+        for f in Path("/sys/class/drm").glob("card*/device/mem_info_vram_total"):     # AMD
+            try:
+                sizes.append(int(f.read_text()))
+            except (OSError, ValueError):
+                pass
+        try:
+            out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                                 capture_output=True, text=True, timeout=10).stdout
+            sizes += [int(ln) << 20 for ln in out.split() if ln.isdigit()]
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return max(sizes) / (1 << 30)
 
 
 def need_space(folder, size):
@@ -82,7 +123,7 @@ def remote_size(url):
         raise RuntimeError(T("The AI model cannot be downloaded: {e}. It may have been removed: "
                              "choose another one in the .env file.", e=e)) from None
     if not size:
-        raise RuntimeError(T("The site does not declare the model size: write it in MODEL_SIZE in the .env file."))
+        raise RuntimeError(T("The site does not declare the model size: write it in its SIZE line in the .env file."))
     return size
 
 
@@ -138,14 +179,14 @@ class Runtime:
                     **dict.fromkeys(("USERPROFILE", "LOCALAPPDATA", "HOME"), str(self.dir / "home"))}
         self.proc, self.on_gpu = None, 0
 
-    def missing(self, model=DEFAULT_MODEL):
+    def missing(self, model):
         """Byte ancora da scaricare, per avvisare prima di iniziare."""
         size = 0 if self.exe.exists() else OLLAMA["size"]
         name, _, tag = model.partition(":")
         # Ollama cambia ogni tanto il percorso dei registri: basta trovare .../<nome>/<versione>
         where = {0: f"*/library/{name}", 1: f"*/{name}"}.get(name.count("/"), name)
         found = any((self.dir / "models").glob(f"manifests*/{where}/{tag or 'latest'}")) if name else True
-        return size + (0 if found else GGUF.get(model, {}).get("size") or 8_000_000_000)
+        return size + (0 if found else MODELS.get(model, {}).get("size") or 8_000_000_000)
 
     def ensure(self, model, progress, stop=lambda: False):
         (self.dir / "home").mkdir(parents=True, exist_ok=True)
@@ -211,8 +252,8 @@ class Runtime:
         raise RuntimeError(T("Ollama did not start: see runtime/ollama.log for details."))
 
     def _model(self, model, progress, stop):
-        info = GGUF.get(model)
-        if not info:
+        info = MODELS.get(model)
+        if not info or not info["url"]:
             def show(status, done, total):
                 if stop():
                     raise traduci.Stopped

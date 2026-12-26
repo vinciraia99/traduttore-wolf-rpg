@@ -1,6 +1,6 @@
 # WOLF RPG Translator
 
-Windows and Linux app (Python + tkinter, standard library only; Linux also needs `zstandard` to unpack Ollama) that translates WOLF RPG Editor games with a local model on portable Ollama. English is the main language, Italian the second: update both in the interface and in the README. Code comments and docstrings are in Italian.
+Windows and Linux app (Python + tkinter, standard library only; Linux also needs `zstandard` to unpack Ollama) that translates WOLF RPG Editor games with a local model on portable Ollama. The project focuses on translating into Italian: quality work and tests target it first, the other languages stay available. The README has Italian first, then English; interface texts are written in English in the code with an Italian table. Update both languages in the interface and in the README. Code comments and docstrings are in Italian.
 
 ## Commands
 
@@ -20,6 +20,7 @@ Run `python prova.py` after every change: it also checks that every interface te
 - `colab.py`: Google Colab with the same interface as `ai.Runtime`. Installs the official CLI in `runtime/colab` and talks to `colab_remoto.py` in JSON lines.
 - `colab_remoto.py`: separate process that signs in, turns the machine on and off, and runs `ai.py` on it.
 - `app.pyw`: five-step wizard. Work runs in a thread and talks to the window only through `self.q`.
+- `ortografia.py`: misspelled words according to the system dictionary (Windows COM spell checker, `hunspell` on Linux). `None` means no dictionary: then the AI decides.
 - `lingua.py`: `T("English text", name=value)` and the Italian table. Call `T` when the text is shown, never at import time.
 - `prova.py`: builds two fake games (2.x and 3.5) and checks the whole path.
 - `Start.bat`, `start.sh`: launchers. `start.sh` creates `.venv` and installs `requirements.txt`.
@@ -52,4 +53,7 @@ Run `python prova.py` after every change: it also checks that every interface te
 - `colab_remoto.py` uses private functions of `google-colab-cli`: its version is pinned in `colab.py`; check sign-in and shutdown before raising it.
 - Fonts already follow Windows scaling, pixel sizes do not: wrap them in `self.px()`.
 - Models are defined in `.env`, read by `ai.py`. It is public and versioned on purpose (models can disappear, users must be able to replace them): never put secrets in it. It is also copied to the Colab machine.
-- The default model is saved as an empty string in the settings, so it follows `.env`.
+- `.env` has one block per model (`MODEL_<n>_...`), from the smallest to the largest, all uncensored. `ai.best_model` picks the last one that fits the card. The automatic choice is saved as an empty string in the settings.
+- Before translating, `Project.understand` works out story, characters (with gender) and recurring words, and keeps them in the memory file. The user's notes and glossary win over them.
+- The 12B model misspells some words the same way at any temperature ("seminigrato" for "seminterrato"): `Project._proof` replaces single words, `_proofed` retranslates the line when no replacement is valid.
+- An AI proofreading pass over the finished translation was tried: it missed the real errors and added new ones.

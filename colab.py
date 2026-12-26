@@ -14,7 +14,7 @@ import lingua
 import traduci
 from lingua import T
 
-GPUS = ("T4", "L4", "A100")
+GPUS = {"T4": 15, "L4": 22, "A100": 40}       # GB di memoria video
 PACKAGES = ("google-colab-cli==0.8.1", "jupyter-kernel-client==0.9.0")
 WORKER = Path(__file__).resolve().parent / "colab_remoto.py"
 ERRORS = {

@@ -47,6 +47,7 @@ class App(tk.Tk):
         self.step = self.reached = 0
         self.project, self.result, self.rows = None, None, {}
         self.runtime = ai.Runtime()
+        self.vram = ai.video_memory()
         self.cloud = colab.Runtime(log=self.log)
         self.steps, self.drawn = [], -1        # passaggi della preparazione dell'AI
         self.waiting = None                    # (testo, inizio) di un'attesa senza percentuale
@@ -290,16 +291,17 @@ class App(tk.Tk):
         self.gpu = tk.StringVar(value=self.cfg.get("gpu", "T4"))
         self.gpu_box = ttk.Frame(row)
         ttk.Label(self.gpu_box, text="GPU").pack(side="left", padx=(0, 6))
-        ttk.Combobox(self.gpu_box, textvariable=self.gpu, values=colab.GPUS, state="readonly", width=6).pack(side="left")
+        ttk.Combobox(self.gpu_box, textvariable=self.gpu, values=list(colab.GPUS), state="readonly", width=6).pack(side="left")
+        self.gpu.trace_add("write", lambda *_: self._show_model())
         self.account = ttk.Button(self.gpu_box, command=self._google)
         self.account.pack(side="left", padx=12)
         self.account_state = ttk.Label(self.gpu_box)
         self.account_state.pack(side="left")
         self.where = ttk.Label(page, wraplength=self.px(880))
         self.where.pack(anchor="w", pady=(4, 0))
-        ttk.Label(page, text=T("Notes about the game (optional, but they improve the result a lot)"),
+        ttk.Label(page, text=T("Notes about the game (optional)"),
                   font=(FONT, 10, "bold")).pack(anchor="w", pady=(18, 2))
-        ttk.Label(page, text=T("Who the characters are, whether they are male or female, the tone of the story."),
+        ttk.Label(page, text=T("Characters, their gender, the tone of the story. If you leave this empty, the AI works it out from the game."),
                   foreground=SOFT).pack(anchor="w", pady=(0, 4))
         self.notes = self._text(page, 3)
         self.notes.pack(fill="x")
@@ -314,8 +316,12 @@ class App(tk.Tk):
         left.pack(side="left", anchor="n", padx=(0, 24))
         right.pack(side="left", fill="both", expand=True)
         ttk.Label(left, text=T("AI model")).pack(anchor="w")
-        self.model = tk.StringVar(value=self.cfg.get("model") or ai.DEFAULT_MODEL)
-        ttk.Combobox(left, textvariable=self.model, values=ai.MODELS, width=24).pack(anchor="w", pady=(2, 8))
+        saved = self.cfg.get("model")
+        self.model = tk.StringVar(value=saved if saved in ai.MODELS else T("Chosen by the program"))
+        ttk.Combobox(left, textvariable=self.model, values=[T("Chosen by the program"), *ai.MODELS], state="readonly",
+                     width=26).pack(anchor="w", pady=(2, 4))
+        self.chosen = ttk.Label(left, foreground=SOFT, wraplength=self.px(210), justify="left")
+        self.chosen.pack(anchor="w", pady=(0, 8))
         self.model.trace_add("write", lambda *_: self._show_need())
         self.cats = {}
         for i, (cat, label) in enumerate(traduci.CATEGORIES.items()):
@@ -377,7 +383,22 @@ class App(tk.Tk):
         self.account.configure(text=button, state="disabled" if self.busy and inside else "normal")
         self.account_state.configure(text=text, foreground=color)
 
+    def _model_name(self, cfg):
+        """Il modello scelto oppure, in automatico, quello adatto alla scheda video che lo farà girare."""
+        if cfg.get("model") in ai.MODELS:
+            return cfg["model"]
+        return ai.best_model(colab.GPUS.get(cfg.get("gpu"), 15) if cfg.get("engine") == "colab" else self.vram)
+
+    def _show_model(self):
+        remote = self.engine.get() == "colab"
+        name = self._model_name({"model": self.model.get(), "engine": self.engine.get(), "gpu": self.gpu.get()})
+        vram = colab.GPUS.get(self.gpu.get(), 15) if remote else self.vram
+        self.chosen.configure(text=T("{model}, for a graphics card with {gb:.0f} GB", model=name, gb=vram) if vram else
+                              T("{model}: no graphics card recognized, it will be slow", model=name))
+        return name
+
     def _show_need(self):
+        model = self._show_model()
         if self.engine.get() == "colab":
             self.gpu_box.pack(side="left")
             self._show_account()
@@ -388,9 +409,12 @@ class App(tk.Tk):
             return
         self.gpu_box.pack_forget()
         self.where.configure(foreground=SOFT, text=T("Game text never leaves your PC."))
-        size = self.runtime.missing(self.model.get().strip())
-        self.need.configure(text=T("The AI is downloaded the first time only: about {gb:.0f} GB, into the program folder.",
-                                   gb=size / 1e9) if size else "")
+        size = self.runtime.missing(model)
+        text = T("The AI is downloaded the first time only: about {gb:.0f} GB, into the program folder.",
+                 gb=size / 1e9) if size else ""
+        if ai.MODELS[model]["vram"] > self.vram + .5:
+            text += ("  " if text else "") + T("This model is larger than the memory of your graphics card: it will be slow.")
+        self.need.configure(text=text)
 
     # ---------------------------------------------------- passo 3: traduzione
 
@@ -529,7 +553,9 @@ class App(tk.Tk):
         glossary = dict(map(str.strip, ln.split("=", 1)) for ln in cfg["glossary"].splitlines() if "=" in ln)
 
         def show(done, total, a, b):
-            left = (time.time() - start[0]) / done * (total - done) / 60
+            if not start[0]:
+                start[0] = time.time(), done - 1
+            left = (time.time() - start[0][0]) / (done - start[0][1]) * (total - done) / 60
             when = T("about {n:.1f} hours", n=left / 60) if left > 90 else T("about {n:.0f} minutes", n=left) \
                 if left >= 1.5 else T("about a minute")
             put("bar", (saved + done) / (saved + total),
@@ -542,7 +568,7 @@ class App(tk.Tk):
             self.log(T("Everything is already translated in this output folder: the AI was not started."))
             return
         remote = cfg.get("engine") == "colab"
-        model = cfg["model"] or ai.DEFAULT_MODEL   # vuoto = quello indicato in .env
+        model = self._model_name(cfg)
         runtime = self.cloud if remote else self.runtime
         self.cloud.gpu = cfg.get("gpu", "T4")
         self.cloud.stage = lambda text: put("prepped", text)
@@ -559,8 +585,9 @@ class App(tk.Tk):
             put("prep_view", False)
             put("phase", 3)
             put("bar", None, T("Translating the first lines..."))
-            start = [time.time()]
-            p.translate(client, model, glossary, cfg["notes"], show, lambda: self.halt)
+            start = [None]                     # parte con la prima riga: prima l'AI studia il gioco
+            p.translate(client, model, glossary, cfg["notes"], show, lambda: self.halt,
+                        stage=lambda text: put("bar", None, text + "..."))
         finally:
             if remote:                         # accesa consumerebbe unità anche senza lavorare
                 put("bar", None, T("Turning off the Colab machine..."))
@@ -616,7 +643,7 @@ class App(tk.Tk):
             return
         bad = {}
         for u, _, why in p.problems():
-            bad.setdefault(traduci.reflow(u.body), why)
+            bad.setdefault(u.key, why)
         items = [("names", a, b) for a, b in p.memory["names"].items()]
         items += [("texts", a, b) for a, b in p.memory["texts"].items()]
         items += [("texts", a, "") for a in bad if a not in p.memory["texts"]]
@@ -841,7 +868,7 @@ class App(tk.Tk):
 
     def _save_cfg(self):
         self.cfg = {"ui": lingua.lang, "game": self.game.get().strip(), "out": self.out.get().strip(), "source": self.source.get(),
-                    "target": self.target.get(), "model": "" if (model := self.model.get().strip()) == ai.DEFAULT_MODEL else model,
+                    "target": self.target.get(), "model": model if (model := self.model.get()) in ai.MODELS else "",
                     "engine": self.engine.get(), "gpu": self.gpu.get(),
                     "cats": {c: v.get() for c, v in self.cats.items()},
                     "glossary": self.gloss.get("1.0", "end-1c"), "notes": self.notes.get("1.0", "end-1c")}

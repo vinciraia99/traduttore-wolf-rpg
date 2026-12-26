@@ -330,17 +330,42 @@ class DbField:
 class DbType:
     name: str
     fields: list
-    rows: list                # nomi delle righe
+    rows: list                # nomi delle righe (Str del file .project)
     values: list = field(default_factory=list)   # [(riga, DbField, Str)]
 
 
+def read_project(data, utf8):
+    r = Reader(data, utf8)
+    types = []
+    for _ in range(r.int()):
+        name = r.str().text
+        fields = [DbField(r.str().text) for _ in range(r.int())]
+        rows = [r.str() for _ in range(r.int())]
+        r.str()
+        kinds = r.take(r.int())
+        for f, k in zip(fields, kinds):
+            f.kind = k
+        for _ in range(r.int()):
+            r.str()
+        for _ in range(r.int()):
+            for _ in range(r.int()):
+                r.str()
+        for _ in range(r.int()):
+            r.take(4 * r.int())
+        r.take(4 * r.int())
+        types.append(DbType(name, fields, rows))
+    if r.p != len(data):
+        raise WolfError(T(".project file protected or with an unexpected structure"))
+    return types
+
+
 class DatabaseFile(WolfFile):
-    """Il .dat contiene i valori; il .project (solo letto) contiene i nomi."""
+    """Il .dat contiene i valori; i nomi di tabelle, campi e righe stanno nel .project."""
 
     def __init__(self, path):
         super().__init__(path)
         version, start = self._open_dat(b"W\0\0OL\0FM\0", (0xC4,))
-        self.types = self._project(self.path.with_suffix(".project").read_bytes())
+        self.types = read_project(self.path.with_suffix(".project").read_bytes(), self.utf8)
         r = Reader(self.body, self.utf8, start)
         if r.int() != len(self.types):
             raise WolfError(T("the .dat and .project files do not match"))
@@ -357,35 +382,20 @@ class DatabaseFile(WolfFile):
             texts = sorted((f for f in used if f.index >= 2000), key=lambda f: f.index)
             for row in range(r.int()):
                 r.take(4 * (nf - len(texts)))
-                label = t.rows[row] if row < len(t.rows) else str(row)
+                label = t.rows[row].text if row < len(t.rows) else str(row)
                 for f in texts:
                     t.values.append((label, f, r.str()))
         if r.byte() != version or r.p != len(r.d):
             raise WolfError(T("unexpected database structure"))
 
-    def _project(self, data):
-        r = Reader(data, self.utf8)
-        types = []
-        for _ in range(r.int()):
-            name = r.str().text
-            fields = [DbField(r.str().text) for _ in range(r.int())]
-            rows = [r.str().text for _ in range(r.int())]
-            r.str()
-            kinds = r.take(r.int())
-            for f, k in zip(fields, kinds):
-                f.kind = k
-            for _ in range(r.int()):
-                r.str()
-            for _ in range(r.int()):
-                for _ in range(r.int()):
-                    r.str()
-            for _ in range(r.int()):
-                r.take(4 * r.int())
-            r.take(4 * r.int())
-            types.append(DbType(name, fields, rows))
-        if r.p != len(data):
-            raise WolfError(T(".project file protected or with an unexpected structure"))
-        return types
+
+class ProjectFile(WolfFile):
+    """Il .project di un database: qui servono solo i nomi delle righe, che qualche gioco mostra."""
+
+    def __init__(self, path):
+        super().__init__(path)
+        self.utf8 = DatabaseFile(self.path.with_suffix(".dat")).utf8
+        self.types = read_project(self.raw, self.utf8)
 
 
 def open_file(path):
@@ -394,6 +404,8 @@ def open_file(path):
         return MapFile(path)
     if path.name.lower() == "commonevent.dat":
         return CommonEventFile(path)
+    if path.suffix.lower() == ".project":
+        return ProjectFile(path)
     return DatabaseFile(path)
 
 
