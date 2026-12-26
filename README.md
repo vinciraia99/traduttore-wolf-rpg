@@ -121,4 +121,4 @@ Il codice è distribuito con la [PolyForm Noncommercial License 1.0.0](LICENSE.m
 
 ---
 
-Required Notice: Copyright 2026 vinciraia99 (https://github.com/vinciraia99/traduttore-wolf-rpg)
+Required Notice: Copyright 2026 vinciraia99 (https://github.com/vinciraia99/wolf-rpg-translator)
