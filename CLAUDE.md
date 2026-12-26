@@ -1,6 +1,6 @@
 # WOLF RPG Translator
 
-Windows app (Python + tkinter, standard library only) that translates WOLF RPG Editor games with a local model on portable Ollama. English is the main language, Italian the second: update both in the interface and in the README. Code comments and docstrings are in Italian.
+Windows and Linux app (Python + tkinter, standard library only; Linux also needs `zstandard` to unpack Ollama) that translates WOLF RPG Editor games with a local model on portable Ollama. English is the main language, Italian the second: update both in the interface and in the README. Code comments and docstrings are in Italian.
 
 ## Commands
 
@@ -20,6 +20,7 @@ Run `python prova.py` after every change: it also checks that every interface te
 - `app.pyw`: five-step wizard. Work runs in a thread and talks to the window only through `self.q`.
 - `lingua.py`: `T("English text", name=value)` and the Italian table. Call `T` when the text is shown, never at import time.
 - `prova.py`: builds two fake games (2.x and 3.5) and checks the whole path.
+- `Start.bat`, `start.sh`: launchers. `start.sh` creates `.venv` and installs `requirements.txt`.
 - `docs/`: README screenshots, taken with an invented game and neutral paths.
 
 ## Rules not to break
@@ -40,5 +41,6 @@ Run `python prova.py` after every change: it also checks that every interface te
 - "token repeat limit reached" is an invalid answer to retry (rising temperature and penalty), not a fatal error.
 - Reject any translation that still contains Japanese characters.
 - Run UberWolfCli on the game executable first (it finds the key), then on the single archives. The exit code is not enough: what matters is that `BasicData` appears.
+- On Linux, Windows programs (UberWolfCli, the game) go through Wine with `Z:\` paths: UberWolfCli reads arguments starting with `/` as options.
 - Fonts already follow Windows scaling, pixel sizes do not: wrap them in `self.px()`.
 - The default model comes from a GGUF imported with `ollama create`; to change it, update URL, size and hash in `ai.py`.

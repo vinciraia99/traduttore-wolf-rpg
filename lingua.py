@@ -163,8 +163,8 @@ IT = {
     "Downloading the AI model": "Scarico il modello AI",
     "Preparing the AI model": "Preparo il modello AI",
     "Downloading UberWolf": "Scarico UberWolf",
-    "Ollama did not start: see runtime\\ollama.log for details.":
-        "Ollama non si è avviato: i dettagli sono in runtime\\ollama.log.",
+    "Ollama did not start: see runtime/ollama.log for details.":
+        "Ollama non si è avviato: i dettagli sono in runtime/ollama.log.",
     "Could not import the model: ": "Importazione del modello non riuscita: ",
     "Downloading model {model}": "Scarico il modello {model}",
     "The downloaded file is damaged ({name}): try again.": "Il file scaricato è danneggiato ({name}): riprova.",
@@ -193,4 +193,6 @@ IT = {
     "unrecognized command {code} (position {p})": "comando {code} non riconosciuto (posizione {p})",
     "Source language: {lang}. Files read: {files}. Lines: {lines} ({kinds}).":
         "Lingua d'origine: {lang}. File letti: {files}. Testi: {lines} ({kinds}).",
+    "This game is packed: on Linux, install Wine to extract it.":
+        "Questo gioco è impacchettato: su Linux serve Wine per estrarlo.",
 }

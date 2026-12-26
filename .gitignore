@@ -3,3 +3,4 @@ tools/
 impostazioni.json
 __pycache__/
 *.log
+.venv/

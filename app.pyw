@@ -3,6 +3,7 @@ import ctypes
 import json
 import os
 import queue
+import subprocess
 import threading
 import time
 import tkinter as tk
@@ -19,8 +20,15 @@ SETTINGS = Path(__file__).resolve().parent / "impostazioni.json"
 STEPS = ("Folders", "Language", "Translation", "Corrections", "Result")
 BG, SIDE, INK, SOFT = "#f6f7fb", "#232946", "#1f2430", "#667085"
 ACCENT, GREEN, RED, AMBER, LINE = "#4f5bd5", "#1e9e5a", "#c93a3a", "#b7791f", "#d9dce6"
-FONT = "Segoe UI"
+FONT = "Segoe UI" if os.name == "nt" else "sans-serif"
 MAX_ROWS = 3000
+
+
+def open_path(path):
+    if os.name == "nt":
+        os.startfile(path)
+    else:
+        subprocess.Popen(["xdg-open", str(path)], start_new_session=True)
 
 
 class App(tk.Tk):
@@ -560,9 +568,9 @@ class App(tk.Tk):
         row.pack(pady=16)
         self.play = ttk.Button(row, text=T("Launch game"), style="Go.TButton", command=self._play)
         self.play.pack(side="left", padx=5)
-        ttk.Button(row, text=T("Open folder"), command=lambda: os.startfile(self.project.out)).pack(side="left", padx=5)
+        ttk.Button(row, text=T("Open folder"), command=lambda: open_path(self.project.out)).pack(side="left", padx=5)
         self.list_btn = ttk.Button(row, text=T("List of lines to check"),
-                                   command=lambda: os.startfile(self.result["report"]))
+                                   command=lambda: open_path(self.result["report"]))
         self.list_btn.pack(side="left", padx=5)
 
     def _show_result(self, res):
@@ -591,10 +599,13 @@ class App(tk.Tk):
         self.show(4)
 
     def _exe(self):
-        return next((e for n in ("GamePro.exe", "Game.exe") if (e := self.project.out / n).exists()), None)
+        return traduci.game_exe(self.project.out) if traduci.can_run_windows() else None
 
     def _play(self):
-        os.startfile(self._exe(), cwd=self.project.out)
+        if os.name == "nt":
+            os.startfile(self._exe(), cwd=self.project.out)
+        else:
+            subprocess.Popen(traduci.windows_command(self._exe()), cwd=self.project.out, start_new_session=True)
 
     # ------------------------------------------------- lavoro in altri thread
 

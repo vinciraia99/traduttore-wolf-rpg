@@ -5,8 +5,11 @@ la sua porta e la sua cartella dei modelli.
 """
 import hashlib
 import os
+import platform
 import shutil
+import signal
 import subprocess
+import tarfile
 import time
 import urllib.error
 import urllib.request
@@ -18,13 +21,18 @@ from lingua import T
 
 RUNTIME = Path(__file__).resolve().parent / "runtime"
 PORT = 11535
+WINDOWS = os.name == "nt"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
+_RELEASE = "https://github.com/ollama/ollama/releases/download/v0.40.26/"
 OLLAMA = {
-    "url": "https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-windows-amd64.zip",
-    "size": 1812044673,
-    "sha256": "29af00634c3e9122d0c48bc4973b96b5a1fd62ce359b0a25043c36c522bfc891",
-}
+    "windows": {"file": "ollama-windows-amd64.zip", "size": 1812044673,
+                "sha256": "29af00634c3e9122d0c48bc4973b96b5a1fd62ce359b0a25043c36c522bfc891"},
+    "x86_64": {"file": "ollama-linux-amd64.tar.zst", "size": 1757318934,
+               "sha256": "af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d"},
+    "aarch64": {"file": "ollama-linux-arm64.tar.zst", "size": 1822722683,
+                "sha256": "9be76f2e6c315b9d60b4a4bdcf6620e91bb742ab238f0daffb71a4c8e110aaaa"},
+}["windows" if WINDOWS else "aarch64" if platform.machine() in ("aarch64", "arm64") else "x86_64"]
 # Estrae i giochi impacchettati (.wolf); progetto di Sinflower, licenza MIT
 UBERWOLF = {
     "url": "https://github.com/Sinflower/UberWolf/releases/download/v0.6.4/UberWolfCli.exe",
@@ -97,11 +105,11 @@ class Runtime:
 
     def __init__(self, folder=RUNTIME, port=PORT):
         self.dir = Path(folder)
-        self.exe = self.dir / "ollama" / "ollama.exe"
+        self.exe = self.dir / "ollama" / ("ollama.exe" if WINDOWS else "bin/ollama")
         self.client = traduci.Ollama(f"http://127.0.0.1:{port}")
-        # USERPROFILE: altrimenti Ollama crea la cartella .ollama nel profilo dell'utente
+        # USERPROFILE e HOME: altrimenti Ollama crea la cartella .ollama nel profilo dell'utente
         self.env = {**os.environ, "OLLAMA_HOST": f"127.0.0.1:{port}", "OLLAMA_MODELS": str(self.dir / "models"),
-                    "USERPROFILE": str(self.dir / "home"), "LOCALAPPDATA": str(self.dir / "home")}
+                    **dict.fromkeys(("USERPROFILE", "LOCALAPPDATA", "HOME"), str(self.dir / "home"))}
         self.proc = None
 
     def missing(self, model=DEFAULT_MODEL):
@@ -125,36 +133,53 @@ class Runtime:
         if self.exe.exists():
             return
         need_space(self.dir, OLLAMA["size"] * 4)
-        archive, tmp = self.dir / "ollama.zip", self.dir / "ollama.tmp"
+        archive, tmp = self.dir / OLLAMA["file"], self.dir / "ollama.tmp"
         if not archive.exists():
-            download(OLLAMA["url"], archive, OLLAMA["size"], OLLAMA["sha256"],
+            download(_RELEASE + OLLAMA["file"], archive, OLLAMA["size"], OLLAMA["sha256"],
                      lambda a, b: progress(T("Downloading portable Ollama"), a, b), stop)
         shutil.rmtree(tmp, ignore_errors=True)
+
+        def show(done, total):
+            if stop():
+                raise traduci.Stopped
+            progress(T("Extracting Ollama"), done, total)
+        (self._unzip if archive.suffix == ".zip" else self._untar)(archive, tmp, show)
+        tmp.replace(self.dir / "ollama")
+        archive.unlink()
+
+    @staticmethod
+    def _unzip(archive, dest, show):
         with zipfile.ZipFile(archive) as z:
             items = z.infolist()
             total, done = sum(i.file_size for i in items), 0
             for i in items:
-                if stop():
-                    raise traduci.Stopped
-                z.extract(i, tmp)
+                show(done, total)
+                z.extract(i, dest)
                 done += i.file_size
-                progress(T("Extracting Ollama"), done, total)
-        tmp.replace(self.exe.parent)
-        archive.unlink()
+
+    @staticmethod
+    def _untar(archive, dest, show):
+        import zstandard                       # serve solo su Linux: la installa start.sh
+        with open(archive, "rb") as f, zstandard.ZstdDecompressor().stream_reader(f) as z, \
+                tarfile.open(fileobj=z, mode="r|") as tar:
+            for item in tar:
+                show(f.tell(), OLLAMA["size"])
+                tar.extract(item, dest, filter="tar")
 
     def start(self):
         if self.client.alive():
             return
         with open(self.dir / "ollama.log", "w") as log:
             self.proc = subprocess.Popen([str(self.exe), "serve"], env=self.env, stdout=log, stderr=log,
-                                         stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+                                         stdin=subprocess.DEVNULL, creationflags=NO_WINDOW,
+                                         start_new_session=not WINDOWS)
         for _ in range(60):
             if self.client.alive():
                 return
             if self.proc.poll() is not None:
                 break
             time.sleep(1)
-        raise RuntimeError(T("Ollama did not start: see runtime\\ollama.log for details."))
+        raise RuntimeError(T("Ollama did not start: see runtime/ollama.log for details."))
 
     def _model(self, model, progress, stop):
         info = GGUF.get(model)
@@ -182,6 +207,13 @@ class Runtime:
     def close(self):
         """Chiude solo il server avviato da questo programma, con i processi figli."""
         if self.proc and self.proc.poll() is None:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.proc.pid)], capture_output=True,
-                           creationflags=NO_WINDOW)
+            if WINDOWS:
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.proc.pid)], capture_output=True,
+                               creationflags=NO_WINDOW)
+            else:
+                os.killpg(self.proc.pid, signal.SIGTERM)
+                try:
+                    self.proc.wait(10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(self.proc.pid, signal.SIGKILL)
         self.proc = None

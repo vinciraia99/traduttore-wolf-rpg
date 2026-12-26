@@ -1,6 +1,7 @@
 """Estrazione dei testi, traduzione con Ollama e reinserimento nel gioco."""
 import csv
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -295,9 +296,28 @@ def data_dir(root):
 def packed_files(root):
     """Archivi dei dati: un solo Data.wolf, oppure Data/BasicData.wolf e simili."""
     root = Path(root)
-    single = [p for p in root.glob("Data.*") if p.suffix.lower() in ARCHIVES and p.is_file()]
-    many = [p for p in root.glob("Data/*.*") if p.suffix.lower() in ARCHIVES and p.is_file()]
+    # Confronti senza maiuscole: su Linux "data" e "Data" sono cartelle diverse
+    top = sorted(root.iterdir()) if root.is_dir() else []
+    archives = lambda files: [p for p in files if p.suffix.lower() in ARCHIVES and p.is_file()]
+    single = [p for p in archives(top) if p.stem.lower() == "data"]
+    many = archives(p for d in top if d.name.lower() == "data" and d.is_dir() for p in sorted(d.iterdir()))
     return single + (many if any(p.stem.lower() == "basicdata" for p in many) else [])
+
+
+def game_exe(root):
+    names = {p.name.lower(): p for p in Path(root).iterdir()}
+    return names.get("gamepro.exe") or names.get("game.exe")
+
+
+def windows_command(exe, *paths):
+    """Comando per un programma Windows; fuori da Windows passa da Wine."""
+    if os.name == "nt":
+        return [str(exe), *map(str, paths)]
+    return ["wine", str(exe), *("Z:" + str(p).replace("/", "\\") for p in paths)]
+
+
+def can_run_windows():
+    return os.name == "nt" or shutil.which("wine") is not None
 
 
 def check_game(game):
@@ -308,6 +328,8 @@ def check_game(game):
     if data_dir(game):
         return True, T("WOLF RPG game recognized.")
     if packed_files(game):
+        if not can_run_windows():
+            return False, T("This game is packed: on Linux, install Wine to extract it.")
         return True, T("Packed WOLF RPG game: it will be extracted automatically.")
     return False, T("Data\\BasicData folder not found: is this a WOLF RPG Editor game?")
 
@@ -385,10 +407,10 @@ class Project:
             raise wolf.WolfError(T("UberWolf is missing: it is needed to extract this game."))
         archives = packed_files(self.out)
         self.log(T("Extracting {n} archives with UberWolf...", n=len(archives)))
-        exe = next((p for n in ("GamePro.exe", "Game.exe") if (p := self.out / n).exists()), None)
+        exe = game_exe(self.out)
         # Prima come gioco intero (trova da solo la chiave), poi archivio per archivio
         for what in ([[exe]] if exe else []) + [archives]:
-            res = subprocess.run([str(cli), *map(str, what)], cwd=cli.parent, stdin=subprocess.DEVNULL,
+            res = subprocess.run(windows_command(cli, *what), cwd=cli.parent, stdin=subprocess.DEVNULL,
                                  capture_output=True, timeout=1800,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             if data_dir(self.out):

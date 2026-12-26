@@ -1,0 +1,2 @@
+# Decompresses the Linux build of Ollama
+zstandard>=0.22; sys_platform == "linux"

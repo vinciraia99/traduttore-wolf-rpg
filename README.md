@@ -20,8 +20,9 @@ Translates games made with **WOLF RPG Editor** using an AI that runs on your own
 
 ### Getting started
 
-1. Install [Python 3.10 or later](https://www.python.org/downloads/) for Windows. No other packages are needed.
-2. Double-click `Start.bat`.
+**Windows**: install [Python 3.10 or later](https://www.python.org/downloads/), then double-click `Start.bat`.
+
+**Linux**: run `./start.sh` in a terminal. It creates a virtual environment in `.venv`, installs the libraries and starts the app. If Python, tkinter or a Japanese font is missing, it shows the command to install it and asks first. [Wine](https://www.winehq.org/) is needed only to extract packed games and to launch the translated game.
 
 On first run the program downloads portable Ollama and the AI model by itself: about 9 GB, with at least 20 GB of free disk space. An interrupted download resumes where it stopped. Everything goes in the `runtime` folder, so deleting the program folder uninstalls it.
 
@@ -37,12 +38,12 @@ To resume, pick the same game and the same output folder. Each target language h
 
 ### Requirements
 
-- 64-bit Windows 10 or 11.
+- 64-bit Windows 10 or 11, or 64-bit Linux.
 - An NVIDIA graphics card with at least 10-12 GB of memory is recommended. It works with less, but much more slowly.
 
 ### Limitations
 
-- Games packed into `.wolf` files are extracted automatically with UberWolf. Some protections may not be supported.
+- Games packed into `.wolf` files are extracted automatically with UberWolf. Some protections may not be supported. On Linux this goes through Wine and has not been tested yet.
 - Files protected with the Pro version of the editor cannot be translated.
 - Text drawn inside images is left as it is.
 - Text the game also uses as internal keys is left untranslated, because changing it could break the game.
@@ -54,7 +55,8 @@ To resume, pick the same game and the same output folder. Each target language h
 | Problem | What to do |
 | --- | --- |
 | The download stops | Press "Resume" |
-| "Ollama did not start" | Check `runtime\ollama.log` |
+| "Ollama did not start" | Check `runtime/ollama.log` |
+| Japanese text shows as empty boxes (Linux) | Install a Japanese font, for example `fonts-noto-cjk` on Debian and Ubuntu |
 | Translation is very slow | Close games and programs that use the graphics card |
 | A name changes between scenes | Add it to the glossary, in the advanced options of step 2, before translating |
 
@@ -77,8 +79,9 @@ Traduce i giochi fatti con **WOLF RPG Editor** usando un'AI che gira sul tuo PC.
 
 ### Avvio
 
-1. Installa [Python 3.10 o successivo](https://www.python.org/downloads/) per Windows. Non servono altri pacchetti.
-2. Fai doppio clic su `Start.bat`.
+**Windows**: installa [Python 3.10 o successivo](https://www.python.org/downloads/), poi fai doppio clic su `Start.bat`.
+
+**Linux**: esegui `./start.sh` in un terminale. Crea un ambiente virtuale in `.venv`, installa le librerie e avvia l'app. Se mancano Python, tkinter o un font giapponese, mostra il comando per installarli e prima chiede conferma. [Wine](https://www.winehq.org/) serve solo per estrarre i giochi impacchettati e per avviare il gioco tradotto.
 
 La prima volta il programma scarica da solo Ollama portable e il modello AI: circa 9 GB di download, con almeno 20 GB liberi sul disco. Se il download si interrompe, riparte da dove era arrivato. Tutto finisce nella cartella `runtime`: per disinstallare basta cancellare la cartella del programma.
 
@@ -94,12 +97,12 @@ Per riprendere una traduzione scegli lo stesso gioco e la stessa cartella di out
 
 ### Requisiti
 
-- Windows 10 o 11 a 64 bit.
+- Windows 10 o 11 a 64 bit, oppure Linux a 64 bit.
 - Scheda video NVIDIA consigliata, con almeno 10-12 GB di memoria. Con meno memoria funziona, ma è molto più lento.
 
 ### Limiti
 
-- I giochi impacchettati in file `.wolf` vengono estratti in automatico con UberWolf. Alcune protezioni potrebbero non essere supportate.
+- I giochi impacchettati in file `.wolf` vengono estratti in automatico con UberWolf. Alcune protezioni potrebbero non essere supportate. Su Linux si passa da Wine e questa parte non è ancora stata provata.
 - I file protetti con la versione Pro dell'editor non si possono tradurre.
 - Il testo disegnato dentro le immagini resta com'è.
 - I testi che il gioco usa anche come chiavi interne restano in originale, altrimenti il gioco potrebbe rompersi.
@@ -111,7 +114,8 @@ Per riprendere una traduzione scegli lo stesso gioco e la stessa cartella di out
 | Problema | Cosa fare |
 | --- | --- |
 | Il download si ferma | Premi "Riprendi" |
-| "Ollama non si è avviato" | Guarda `runtime\ollama.log` |
+| "Ollama non si è avviato" | Guarda `runtime/ollama.log` |
+| Il giapponese appare come quadratini (Linux) | Installa un font giapponese, per esempio `fonts-noto-cjk` su Debian e Ubuntu |
 | La traduzione è molto lenta | Chiudi giochi e programmi che usano la scheda video |
 | Un nome cambia da una scena all'altra | Aggiungilo al glossario, nelle opzioni avanzate del passo 2, prima di tradurre |
 
