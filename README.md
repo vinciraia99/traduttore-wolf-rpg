@@ -100,3 +100,13 @@ To resume, pick the same game and the same output folder. Each target language h
 - [UberWolf](https://github.com/Sinflower/UberWolf) e/and [WolfTL](https://github.com/Sinflower/WolfTL), Sinflower
 - [wolftrans](https://github.com/elizagamedev/wolftrans), per la documentazione dei formati / for documenting the file formats
 - [Gemma4-12B-Uncensored-HauhauCS-1.5M-GGUF](https://www.modelscope.ai/models/satgeze/Gemma4-12B-Uncensored-HauhauCS-1.5M-GGUF)
+
+---
+
+## Licenza / License
+
+**Italiano**: il codice è distribuito con la [PolyForm Noncommercial License 1.0.0](LICENSE.md). Puoi usarlo, modificarlo e condividerlo per scopi non commerciali; l'uso commerciale non è permesso. Chi ne distribuisce una copia deve includere la licenza e la riga qui sotto. Ollama, UberWolf e i modelli AI vengono scaricati a parte e hanno le loro licenze.
+
+**English**: the code is released under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may use, modify and share it for noncommercial purposes; commercial use is not allowed. Anyone distributing a copy must include the license and the line below. Ollama, UberWolf and the AI models are downloaded separately and have their own licenses.
+
+Required Notice: Copyright 2026 vinciraia99 (https://github.com/vinciraia99/traduttore-wolf-rpg)
