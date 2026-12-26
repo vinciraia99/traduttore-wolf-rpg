@@ -1,0 +1,5 @@
+runtime/
+tools/
+impostazioni.json
+__pycache__/
+*.log

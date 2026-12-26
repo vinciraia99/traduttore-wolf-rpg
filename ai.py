@@ -1,0 +1,186 @@
+"""Ollama portable: scaricato, avviato e chiuso dal programma, tutto dentro runtime/.
+
+Non usa e non modifica un'eventuale installazione di Ollama già presente: ha
+la sua porta e la sua cartella dei modelli.
+"""
+import hashlib
+import os
+import shutil
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+import traduci
+
+RUNTIME = Path(__file__).resolve().parent / "runtime"
+PORT = 11535
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+OLLAMA = {
+    "url": "https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-windows-amd64.zip",
+    "size": 1812044673,
+    "sha256": "29af00634c3e9122d0c48bc4973b96b5a1fd62ce359b0a25043c36c522bfc891",
+}
+# Estrae i giochi impacchettati (.wolf); progetto di Sinflower, licenza MIT
+UBERWOLF = {
+    "url": "https://github.com/Sinflower/UberWolf/releases/download/v0.6.4/UberWolfCli.exe",
+    "size": 1827328,
+    "sha256": "0c9645733ae9544df11ee0c859a7f2cb51aa547d5d13f7935cb480bdab96fb3a",
+}
+DEFAULT_MODEL = "gemma4-hauhau:12b"
+# Modelli importati da un file GGUF; tutti gli altri nomi passano da "ollama pull"
+GGUF = {
+    DEFAULT_MODEL: {
+        "url": "https://www.modelscope.ai/models/satgeze/Gemma4-12B-Uncensored-HauhauCS-1.5M-GGUF"
+               "/resolve/master/gemma4-12b-uncensored-1.5M-Q4.gguf",
+        "size": 7381381920,
+        "sha256": "47a286af2c4cb8b914e190040c56ee3e0f189083c9da8c85efe3ecef8d991ae4",
+        "modelfile": "FROM ./{file}\nRENDERER gemma4\nPARSER gemma4\nPARAMETER num_ctx 8192\n",
+    },
+}
+MODELS = [DEFAULT_MODEL, "gemma4:12b", "gemma4:26b", "qwen3.5:9b"]
+
+
+def need_space(folder, size):
+    free = shutil.disk_usage(folder).free
+    if free < size:
+        raise RuntimeError(f"Spazio insufficiente su {Path(folder).anchor}: servono {size / 1e9:.0f} GB liberi, "
+                           f"ce ne sono {free / 1e9:.0f}.")
+
+
+def download(url, dest, size, sha256, progress, stop):
+    """Scarica con ripresa da dove si era interrotto e controlla l'hash."""
+    dest = Path(dest)
+    part = dest.with_name(dest.name + ".part")
+    errors = 0
+    while (have := part.stat().st_size if part.exists() else 0) < size:
+        req = urllib.request.Request(url, headers={"User-Agent": "wolf-translator", "Range": f"bytes={have}-"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r, open(part, "ab" if r.status == 206 else "wb") as f:
+                have = f.tell()
+                while block := r.read(1 << 20):
+                    if stop():
+                        raise traduci.Stopped
+                    f.write(block)
+                    have += len(block)
+                    progress(have, size)
+        except (OSError, urllib.error.URLError) as e:
+            errors += 1
+            if errors > 5:
+                raise RuntimeError(f"Download non riuscito: {e}. Riprova: riparte da dove era arrivato.") from None
+            time.sleep(3)
+    digest = hashlib.sha256()
+    with open(part, "rb") as f:
+        while block := f.read(1 << 22):
+            if stop():
+                raise traduci.Stopped
+            digest.update(block)
+    if digest.hexdigest() != sha256:
+        part.unlink()
+        raise RuntimeError(f"Il file scaricato è danneggiato ({dest.name}): riprova.")
+    part.replace(dest)
+
+
+def ensure_uberwolf(progress, stop=lambda: False):
+    if not traduci.UBERWOLF.exists():
+        traduci.UBERWOLF.parent.mkdir(exist_ok=True)
+        download(UBERWOLF["url"], traduci.UBERWOLF, UBERWOLF["size"], UBERWOLF["sha256"],
+                 lambda a, b: progress("Scarico UberWolf", a, b), stop)
+
+
+class Runtime:
+    """progress(testo, fatto, totale) - totale 0 = durata non nota."""
+
+    def __init__(self, folder=RUNTIME, port=PORT):
+        self.dir = Path(folder)
+        self.exe = self.dir / "ollama" / "ollama.exe"
+        self.client = traduci.Ollama(f"http://127.0.0.1:{port}")
+        # USERPROFILE: altrimenti Ollama crea la cartella .ollama nel profilo dell'utente
+        self.env = {**os.environ, "OLLAMA_HOST": f"127.0.0.1:{port}", "OLLAMA_MODELS": str(self.dir / "models"),
+                    "USERPROFILE": str(self.dir / "home"), "LOCALAPPDATA": str(self.dir / "home")}
+        self.proc = None
+
+    def missing(self, model=DEFAULT_MODEL):
+        """Byte ancora da scaricare, per avvisare prima di iniziare."""
+        size = 0 if self.exe.exists() else OLLAMA["size"]
+        name, _, tag = model.partition(":")
+        # Ollama cambia ogni tanto il percorso dei registri: basta trovare .../<nome>/<versione>
+        found = any((self.dir / "models").glob(f"manifests*/*/library/{name}/{tag or 'latest'}")) if name else True
+        return size + (0 if found else GGUF.get(model, {"size": 8_000_000_000})["size"])
+
+    def ensure(self, model, progress, stop=lambda: False):
+        (self.dir / "home").mkdir(parents=True, exist_ok=True)
+        self._install(progress, stop)
+        progress("Avvio l'AI", 0, 0)
+        self.start()
+        if model not in (names := self.client.models()) and model + ":latest" not in names:
+            self._model(model, progress, stop)
+        return self.client
+
+    def _install(self, progress, stop):
+        if self.exe.exists():
+            return
+        need_space(self.dir, OLLAMA["size"] * 4)
+        archive, tmp = self.dir / "ollama.zip", self.dir / "ollama.tmp"
+        if not archive.exists():
+            download(OLLAMA["url"], archive, OLLAMA["size"], OLLAMA["sha256"],
+                     lambda a, b: progress("Scarico Ollama portable", a, b), stop)
+        shutil.rmtree(tmp, ignore_errors=True)
+        with zipfile.ZipFile(archive) as z:
+            items = z.infolist()
+            total, done = sum(i.file_size for i in items), 0
+            for i in items:
+                if stop():
+                    raise traduci.Stopped
+                z.extract(i, tmp)
+                done += i.file_size
+                progress("Estraggo Ollama", done, total)
+        tmp.replace(self.exe.parent)
+        archive.unlink()
+
+    def start(self):
+        if self.client.alive():
+            return
+        with open(self.dir / "ollama.log", "w") as log:
+            self.proc = subprocess.Popen([str(self.exe), "serve"], env=self.env, stdout=log, stderr=log,
+                                         stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        for _ in range(60):
+            if self.client.alive():
+                return
+            if self.proc.poll() is not None:
+                break
+            time.sleep(1)
+        raise RuntimeError("Ollama non si è avviato: i dettagli sono in runtime\\ollama.log.")
+
+    def _model(self, model, progress, stop):
+        info = GGUF.get(model)
+        if not info:
+            def show(status, done, total):
+                if stop():
+                    raise traduci.Stopped
+                progress(f"Scarico il modello {model}", done, total)
+            self.client.pull(model, show)
+            return
+        need_space(self.dir, info["size"] * 2 + 1_000_000_000)
+        gguf, modelfile = self.dir / "modello.gguf", self.dir / "Modelfile"
+        if not gguf.exists():
+            download(info["url"], gguf, info["size"], info["sha256"],
+                     lambda a, b: progress("Scarico il modello AI", a, b), stop)
+        progress("Preparo il modello AI", 0, 0)
+        modelfile.write_text(info["modelfile"].format(file=gguf.name), "utf-8")
+        res = subprocess.run([str(self.exe), "create", model, "-f", str(modelfile)], env=self.env, cwd=self.dir,
+                             capture_output=True, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        if res.returncode:
+            raise RuntimeError("Importazione del modello non riuscita: " + res.stderr.decode(errors="replace")[-300:])
+        gguf.unlink()
+        modelfile.unlink()
+
+    def close(self):
+        """Chiude solo il server avviato da questo programma, con i processi figli."""
+        if self.proc and self.proc.poll() is None:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.proc.pid)], capture_output=True,
+                           creationflags=NO_WINDOW)
+        self.proc = None
