@@ -78,7 +78,7 @@ Traduce i giochi fatti con **WOLF RPG Editor** usando un'AI che gira sul tuo PC.
 ### Avvio
 
 1. Installa [Python 3.10 o successivo](https://www.python.org/downloads/) per Windows. Non servono altri pacchetti.
-2. Fai doppio clic su `Avvia.bat` (o `Start.bat`: sono uguali).
+2. Fai doppio clic su `Start.bat`.
 
 La prima volta il programma scarica da solo Ollama portable e il modello AI: circa 9 GB di download, con almeno 20 GB liberi sul disco. Se il download si interrompe, riparte da dove era arrivato. Tutto finisce nella cartella `runtime`: per disinstallare basta cancellare la cartella del programma.
 
