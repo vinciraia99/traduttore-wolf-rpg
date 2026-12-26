@@ -12,19 +12,21 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import wolf
+from lingua import T
 
 BASE = Path(__file__).resolve().parent
 CATEGORIES = {
-    "dialogo": "Dialoghi",
-    "scelta": "Scelte",
-    "immagine": "Testi a schermo",
-    "variabile": "Testi in variabili",
-    "argomento": "Testi passati agli eventi",
-    "database": "Database (oggetti, menu, descrizioni)",
+    "dialogo": "Dialogue",
+    "scelta": "Choices",
+    "immagine": "On-screen text",
+    "variabile": "Text in variables",
+    "argomento": "Text passed to events",
+    "database": "Database (items, menus, descriptions)",
 }
+# I nomi italiani sono i valori interni (impostazioni e file di memoria): non cambiarli
 LANGS = {"Italiano": "Italian", "Inglese": "English", "Spagnolo": "Spanish",
          "Francese": "French", "Tedesco": "German"}
-SOURCES = ("Automatica", "Giapponese", "Inglese")
+SOURCES = {"Automatica": "Automatic", "Giapponese": "Japanese", "Inglese": "English"}
 
 
 class Stopped(Exception):
@@ -302,29 +304,29 @@ def check_game(game):
     """-> (utilizzabile, messaggio)"""
     game = Path(game)
     if not game.is_dir():
-        return False, "La cartella del gioco non esiste."
+        return False, T("The game folder does not exist.")
     if data_dir(game):
-        return True, "Gioco WOLF RPG riconosciuto."
+        return True, T("WOLF RPG game recognized.")
     if packed_files(game):
-        return True, "Gioco WOLF RPG impacchettato: lo estrarrò io in automatico."
-    return False, "Non trovo la cartella Data\\BasicData: è un gioco WOLF RPG Editor?"
+        return True, T("Packed WOLF RPG game: it will be extracted automatically.")
+    return False, T("Data\\BasicData folder not found: is this a WOLF RPG Editor game?")
 
 
 def check_out(game, out):
     game, out = Path(game).resolve(), Path(out).resolve()
     if out == game or game in out.parents or out in game.parents:
-        return False, "La cartella di output deve essere separata da quella del gioco."
+        return False, T("The output folder must be separate from the game folder.")
     marker = out / "_traduzione" / "progetto.json"
     if marker.exists():
         saved = json.loads(marker.read_text("utf-8"))["gioco"]
         if saved != str(game):
-            return False, f"Questa cartella contiene già la traduzione di un altro gioco: {saved}"
-        return True, "Traduzione già iniziata: riprenderò da dove eri rimasto."
+            return False, T("This folder already contains the translation of another game: {saved}", saved=saved)
+        return True, T("Translation already started: it will resume where you left off.")
     if (out / "_traduzione" / "incompleto").exists():
-        return True, "Copia interrotta la volta scorsa: la completerò."
+        return True, T("The copy was interrupted last time: it will be completed.")
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
-        return False, "La cartella di output non è vuota: scegline una nuova."
-    return True, "Qui creerò una copia tradotta. L'originale non viene toccato."
+        return False, T("The output folder is not empty: choose a new one.")
+    return True, T("A translated copy will be created here. The original is not touched.")
 
 
 class Project:
@@ -345,9 +347,9 @@ class Project:
                 raise wolf.WolfError(message)
         marker = self.work / "progetto.json"
         if marker.exists():
-            self.log("Riprendo il lavoro già iniziato in questa cartella.")
+            self.log(T("Resuming the work already started in this folder."))
         else:
-            self.log("Copio il gioco nella cartella di output (l'originale non viene toccato)...")
+            self.log(T("Copying the game to the output folder (the original is not touched)..."))
             started = self.work / "incompleto"
             self.work.mkdir(parents=True, exist_ok=True)
             started.touch()
@@ -360,7 +362,7 @@ class Project:
                 if p.with_suffix("").is_dir():
                     p.rename(p.with_name(p.name + ".bak"))
                 else:
-                    self.log(f"ATTENZIONE: {p.name} non è stato estratto, i suoi testi restano in originale.")
+                    self.log(T("WARNING: {name} was not extracted, its text stays untranslated.", name=p.name))
             for f in wolf.find_files(data):
                 for p in {f, f.with_suffix(".project")} if f.suffix == ".dat" else {f}:
                     if p.exists():
@@ -380,9 +382,9 @@ class Project:
 
     def _unpack(self, cli):
         if not cli.exists():
-            raise wolf.WolfError("Manca UberWolf, che serve a estrarre questo gioco.")
+            raise wolf.WolfError(T("UberWolf is missing: it is needed to extract this game."))
         archives = packed_files(self.out)
-        self.log(f"Estraggo {len(archives)} archivi con UberWolf...")
+        self.log(T("Extracting {n} archives with UberWolf...", n=len(archives)))
         exe = next((p for n in ("GamePro.exe", "Game.exe") if (p := self.out / n).exists()), None)
         # Prima come gioco intero (trova da solo la chiave), poi archivio per archivio
         for what in ([[exe]] if exe else []) + [archives]:
@@ -392,7 +394,7 @@ class Project:
             if data_dir(self.out):
                 return
         detail = (res.stdout + res.stderr).decode(errors="replace").strip()[-400:]
-        raise wolf.WolfError("UberWolf non è riuscito a estrarre i dati di questo gioco. " + detail)
+        raise wolf.WolfError(T("UberWolf could not extract this game's data. ") + detail)
 
     # -- analisi
 
@@ -404,14 +406,14 @@ class Project:
             try:
                 f = wolf.open_file(path)
             except (wolf.WolfError, IndexError, OSError) as e:
-                self.log(f"SALTATO {rel}: {e}")
+                self.log(T("SKIPPED {rel}: {e}", rel=rel, e=e))
                 continue
             self.files[rel] = f
             items, k = candidates(f, rel)
             keys |= k
             found += [(rel, *i) for i in items]
         if not self.files:
-            raise wolf.WolfError("Nessun file leggibile: il gioco potrebbe essere protetto (vedi README).")
+            raise wolf.WolfError(T("No readable files: the game may be protected (see README)."))
         if source == "Automatica":
             spoken = [s.text for _, _, c, s in found if c in ("dialogo", "scelta")]
             jp = sum(is_text(t, "dialogo", "Giapponese") for t in spoken)
@@ -434,10 +436,11 @@ class Project:
             counts = sorted((u.form + u.body).rstrip("\n").count("\n") + 1 for u in self.units if u.cat == "dialogo")
             self.max_lines = max(3, counts[int(len(counts) * .98)])
         n = Counter(u.cat for u in self.units)
-        self.log(f"Lingua d'origine: {source}. File letti: {len(self.files)}. Testi: {len(self.units)} "
-                 f"({', '.join(f'{CATEGORIES[c]}: {n[c]}' for c in CATEGORIES if n[c])}).")
+        kinds = ", ".join(f"{T(CATEGORIES[c])}: {n[c]}" for c in CATEGORIES if n[c])
+        self.log(T("Source language: {lang}. Files read: {files}. Lines: {lines} ({kinds}).", lang=T(SOURCES[source]),
+                   files=len(self.files), lines=len(self.units), kinds=kinds))
         if skipped:
-            self.log(f"{skipped} testi esclusi perché il gioco li usa anche come chiavi interne.")
+            self.log(T("Lines excluded because the game also uses them as internal keys: {n}.", n=skipped))
         return n
 
     # -- traduzione
@@ -469,14 +472,14 @@ class Project:
         for k in old:
             del self.memory["texts"][k]
         if old:
-            self.log(f"{len(old)} traduzioni difettose verranno rifatte.")
+            self.log(T("Faulty translations that will be redone: {n}.", n=len(old)))
         speakers = dict.fromkeys(CODE.sub("", u.name).strip() for u in self.units if u.name)
         self.memory["names"].update({n: self.glossary[n] for n in speakers if n in self.glossary})
         names = [n for n in speakers if n and n not in self.memory["names"]]
         groups = self.pending()
         total = len(names) + sum(map(len, groups.values()))
         done = 0
-        self.log(f"Da tradurre: {total} testi diversi.")
+        self.log(T("To translate: {n} different lines.", n=total))
         try:
             for i in range(0, len(names), 20):
                 if stop():
@@ -503,8 +506,8 @@ class Project:
                             recent.append((key, t))
                             progress(done, total, key, t)
                         else:
-                            self.failed[key] = "traduzione non valida: lasciato l'originale"
-                            self.log(f"Non riuscito: {key[:60]!r}")
+                            self.failed[key] = T("invalid translation: original kept")
+                            self.log(T("Failed: {text!r}", text=key[:60]))
                     self.save_memory()
         finally:
             self.save_memory()
@@ -612,7 +615,7 @@ class Project:
                 if lines.count("\n") + 1 > room:
                     lines = wrap(body.replace("\n", " "), self.line_width)
                 if lines.count("\n") + 1 > room:
-                    warn = f"{lines.count(chr(10)) + 1} righe, la finestra ne mostra circa {room}"
+                    warn = T("{n} rows, the window shows about {room}", n=lines.count(chr(10)) + 1, room=room)
                 body = lines
             elif "\n" in u.body:
                 body = wrap(body, max(20, *(width(ln) for ln in u.body.split("\n"))))
@@ -627,7 +630,7 @@ class Project:
             text, warn = self.render(u, self.files[u.file].utf8)
             key = reflow(u.body)
             if key not in self.memory["texts"] and is_text(key, "dialogo", self.source):
-                warn = self.failed.get(key, "non ancora tradotto")
+                warn = self.failed.get(key, T("not translated yet"))
             if warn:
                 found.append((u, text, warn))
         return found
@@ -648,19 +651,19 @@ class Project:
                 pairs = list(zip(candidates(f, rel)[0], again, strict=True))
                 for (_, cat, a), (_, _, b) in pairs:
                     if b.text != (mine[a.pos][1] if a.pos in mine else a.text):
-                        raise wolf.WolfError(f"testo riletto diverso da quello scritto: {b.text[:40]!r}")
+                        raise wolf.WolfError(T("text read back differs from what was written: {text!r}", text=b.text[:40]))
                     if a.pos in mine and cat == "dialogo" and len(samples) < 400:
                         samples.append((a.text, b.text))
                 written += len(mine)
             except (wolf.WolfError, IndexError, ValueError) as e:
                 dest.write_bytes(original)
                 errors.append(f"{rel}: {e}")
-                self.log(f"ERRORE in {rel}, ripristinato l'originale: {e}")
+                self.log(T("ERROR in {rel}, original restored: {e}", rel=rel, e=e))
         report, path = self.problems(), self.work / "da_controllare.csv"
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
             w = csv.writer(fh, delimiter=";")
-            w.writerow(("File", "Dove", "Tipo", "Originale", "Traduzione", "Motivo"))
-            w.writerows((u.file, u.where, CATEGORIES[u.cat], u.s.text, t or "", why) for u, t, why in report)
-        self.log(f"Scritti e riletti {written} testi. Da controllare: {len(report)}.")
+            w.writerow(("File", T("Where"), T("Type"), T("Original"), T("Translation"), T("Reason")))
+            w.writerows((u.file, u.where, T(CATEGORIES[u.cat]), u.s.text, t or "", why) for u, t, why in report)
+        self.log(T("Lines written and verified: {n}. To check: {bad}.", n=written, bad=len(report)))
         return {"written": written, "files": sum(1 for r in edits if edits[r]), "problems": len(report),
                 "errors": errors, "samples": samples, "report": path}

@@ -14,6 +14,7 @@ import zipfile
 from pathlib import Path
 
 import traduci
+from lingua import T
 
 RUNTIME = Path(__file__).resolve().parent / "runtime"
 PORT = 11535
@@ -47,8 +48,8 @@ MODELS = [DEFAULT_MODEL, "gemma4:12b", "gemma4:26b", "qwen3.5:9b"]
 def need_space(folder, size):
     free = shutil.disk_usage(folder).free
     if free < size:
-        raise RuntimeError(f"Spazio insufficiente su {Path(folder).anchor}: servono {size / 1e9:.0f} GB liberi, "
-                           f"ce ne sono {free / 1e9:.0f}.")
+        raise RuntimeError(T("Not enough space on {disk}: {need:.0f} GB free are needed, {free:.0f} available.",
+                             disk=Path(folder).anchor, need=size / 1e9, free=free / 1e9))
 
 
 def download(url, dest, size, sha256, progress, stop):
@@ -70,7 +71,7 @@ def download(url, dest, size, sha256, progress, stop):
         except (OSError, urllib.error.URLError) as e:
             errors += 1
             if errors > 5:
-                raise RuntimeError(f"Download non riuscito: {e}. Riprova: riparte da dove era arrivato.") from None
+                raise RuntimeError(T("Download failed: {e}. Try again: it resumes where it stopped.", e=e)) from None
             time.sleep(3)
     digest = hashlib.sha256()
     with open(part, "rb") as f:
@@ -80,7 +81,7 @@ def download(url, dest, size, sha256, progress, stop):
             digest.update(block)
     if digest.hexdigest() != sha256:
         part.unlink()
-        raise RuntimeError(f"Il file scaricato è danneggiato ({dest.name}): riprova.")
+        raise RuntimeError(T("The downloaded file is damaged ({name}): try again.", name=dest.name))
     part.replace(dest)
 
 
@@ -88,7 +89,7 @@ def ensure_uberwolf(progress, stop=lambda: False):
     if not traduci.UBERWOLF.exists():
         traduci.UBERWOLF.parent.mkdir(exist_ok=True)
         download(UBERWOLF["url"], traduci.UBERWOLF, UBERWOLF["size"], UBERWOLF["sha256"],
-                 lambda a, b: progress("Scarico UberWolf", a, b), stop)
+                 lambda a, b: progress(T("Downloading UberWolf"), a, b), stop)
 
 
 class Runtime:
@@ -114,7 +115,7 @@ class Runtime:
     def ensure(self, model, progress, stop=lambda: False):
         (self.dir / "home").mkdir(parents=True, exist_ok=True)
         self._install(progress, stop)
-        progress("Avvio l'AI", 0, 0)
+        progress(T("Starting the AI"), 0, 0)
         self.start()
         if model not in (names := self.client.models()) and model + ":latest" not in names:
             self._model(model, progress, stop)
@@ -127,7 +128,7 @@ class Runtime:
         archive, tmp = self.dir / "ollama.zip", self.dir / "ollama.tmp"
         if not archive.exists():
             download(OLLAMA["url"], archive, OLLAMA["size"], OLLAMA["sha256"],
-                     lambda a, b: progress("Scarico Ollama portable", a, b), stop)
+                     lambda a, b: progress(T("Downloading portable Ollama"), a, b), stop)
         shutil.rmtree(tmp, ignore_errors=True)
         with zipfile.ZipFile(archive) as z:
             items = z.infolist()
@@ -137,7 +138,7 @@ class Runtime:
                     raise traduci.Stopped
                 z.extract(i, tmp)
                 done += i.file_size
-                progress("Estraggo Ollama", done, total)
+                progress(T("Extracting Ollama"), done, total)
         tmp.replace(self.exe.parent)
         archive.unlink()
 
@@ -153,7 +154,7 @@ class Runtime:
             if self.proc.poll() is not None:
                 break
             time.sleep(1)
-        raise RuntimeError("Ollama non si è avviato: i dettagli sono in runtime\\ollama.log.")
+        raise RuntimeError(T("Ollama did not start: see runtime\\ollama.log for details."))
 
     def _model(self, model, progress, stop):
         info = GGUF.get(model)
@@ -161,20 +162,20 @@ class Runtime:
             def show(status, done, total):
                 if stop():
                     raise traduci.Stopped
-                progress(f"Scarico il modello {model}", done, total)
+                progress(T("Downloading model {model}", model=model), done, total)
             self.client.pull(model, show)
             return
         need_space(self.dir, info["size"] * 2 + 1_000_000_000)
         gguf, modelfile = self.dir / "modello.gguf", self.dir / "Modelfile"
         if not gguf.exists():
             download(info["url"], gguf, info["size"], info["sha256"],
-                     lambda a, b: progress("Scarico il modello AI", a, b), stop)
-        progress("Preparo il modello AI", 0, 0)
+                     lambda a, b: progress(T("Downloading the AI model"), a, b), stop)
+        progress(T("Preparing the AI model"), 0, 0)
         modelfile.write_text(info["modelfile"].format(file=gguf.name), "utf-8")
         res = subprocess.run([str(self.exe), "create", model, "-f", str(modelfile)], env=self.env, cwd=self.dir,
                              capture_output=True, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
         if res.returncode:
-            raise RuntimeError("Importazione del modello non riuscita: " + res.stderr.decode(errors="replace")[-300:])
+            raise RuntimeError(T("Could not import the model: ") + res.stderr.decode(errors="replace")[-300:])
         gguf.unlink()
         modelfile.unlink()
 

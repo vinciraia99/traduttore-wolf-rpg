@@ -10,13 +10,15 @@ import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from lingua import T
+
 
 class WolfError(Exception):
     pass
 
 
-PROTETTO = ("file protetto con WOLF RPG Editor Pro: va prima sbloccato con uno strumento "
-            "esterno (vedi README)")
+PROTETTO = ("file protected with WOLF RPG Editor Pro: it must be unlocked first with an "
+            "external tool (see README)")
 
 
 # ---------------------------------------------------------------- LZ4 (3.5+)
@@ -52,14 +54,14 @@ def lz4_decompress(src, expected):
         length += 4
         start = len(out) - offset
         if offset == 0 or start < 0:
-            raise WolfError("dati LZ4 non validi")
+            raise WolfError(T("invalid LZ4 data"))
         if offset >= length:
             out += out[start:start + length]
         else:
             chunk = bytes(out[start:])
             out += (chunk * (length // offset + 1))[:length]
     if len(out) != expected:
-        raise WolfError("dati LZ4 incompleti")
+        raise WolfError(T("incomplete LZ4 data"))
     return bytes(out)
 
 
@@ -98,7 +100,7 @@ class Reader:
 
     def take(self, n):
         if n < 0 or self.p + n > len(self.d):
-            raise WolfError(f"fine file inattesa (posizione {self.p})")
+            raise WolfError(T("unexpected end of file (position {p})", p=self.p))
         self.p += n
         return self.d[self.p - n:self.p]
 
@@ -112,7 +114,7 @@ class Reader:
         pos = self.p
         size = self.int()
         if size == 0:
-            raise WolfError(f"stringa non valida (posizione {pos})")
+            raise WolfError(T("invalid string (position {p})", p=pos))
         raw = self.take(size)
         raw = raw.split(b"\0", 1)[0]
         return Str(pos, size, raw.decode("utf-8" if self.utf8 else "cp932", "replace"))
@@ -120,7 +122,7 @@ class Reader:
     def expect(self, value, what):
         got = self.take(len(value))
         if got != value:
-            raise WolfError(f"{what}: atteso {value.hex()}, trovato {got.hex()} (posizione {self.p})")
+            raise WolfError(T("{what}: expected {a}, found {b} (position {p})", what=what, a=value.hex(), b=got.hex(), p=self.p))
 
 
 @dataclass
@@ -148,7 +150,7 @@ def read_command(r, v35):
         r.take(6)
         read_routes(r)
     elif end != 0:
-        raise WolfError(f"comando {code} non riconosciuto (posizione {r.p})")
+        raise WolfError(T("unrecognized command {code} (position {p})", code=code, p=r.p))
     if v35:
         r.take(r.byte())
     return Command(code, args, strings)
@@ -196,9 +198,9 @@ class WolfFile:
         """Intestazione comune a CommonEvent.dat e ai database."""
         raw = self.raw
         if len(raw) < 12:
-            raise WolfError("file troppo corto")
+            raise WolfError(T("file too short"))
         if raw[1] == 0x50:
-            raise WolfError(PROTETTO)
+            raise WolfError(T(PROTETTO))
         if raw[0] != 0:
             self.seeds = [raw[0], raw[3], raw[9]]
             self.prefix = raw[:10]
@@ -208,7 +210,7 @@ class WolfFile:
         self.utf8 = head[5] == 0x55
         head[5] = 0
         if bytes(head) != magic:
-            raise WolfError("intestazione sconosciuta")
+            raise WolfError(T("unknown header"))
         version = raw[10]
         if version in packed_versions:
             self._unpack(11)
@@ -222,7 +224,7 @@ class MapFile(WolfFile):
         super().__init__(path)
         raw = self.raw
         if len(raw) < 26 or raw[10:15] != b"WOLFM":
-            raise WolfError(PROTETTO if len(raw) > 5 and raw[1] == 0x50 else "non è una mappa valida")
+            raise WolfError(T(PROTETTO) if len(raw) > 5 and raw[1] == 0x50 else T("not a valid map"))
         self.utf8 = 0x55 in raw[15:20]
         version = struct.unpack_from("<I", raw, 20)[0]
         if version >= 0x65:
@@ -248,7 +250,7 @@ class MapFile(WolfFile):
         while (mark := r.byte()) == 0x6F:
             self._event(r, v35)
         if mark != 0x66 or self.n_events != count or r.p != len(r.d):
-            raise WolfError("struttura della mappa inattesa")
+            raise WolfError(T("unexpected map structure"))
 
     n_events = 0
 
@@ -273,7 +275,7 @@ class MapFile(WolfFile):
             r.expect(b"\x7a", "pagina evento")
             self.events.append((f"evento {ident} {name} pag. {n}", cmds))
         if mark != 0x70 or n != pages:
-            raise WolfError("struttura dell'evento inattesa")
+            raise WolfError(T("unexpected event structure"))
 
 
 class CommonEventFile(WolfFile):
@@ -311,10 +313,10 @@ class CommonEventFile(WolfFile):
                 r.int()
                 r.expect(b"\x92", "evento comune")
             elif mark != 0x91:
-                raise WolfError("evento comune non riconosciuto")
+                raise WolfError(T("unrecognized common event"))
             self.events.append((f"evento comune {ident} {name}", cmds))
         if r.byte() < 0x89 or r.p != len(r.d):
-            raise WolfError("CommonEvent.dat ha una struttura inattesa")
+            raise WolfError(T("CommonEvent.dat has an unexpected structure"))
 
 
 @dataclass
@@ -341,14 +343,14 @@ class DatabaseFile(WolfFile):
         self.types = self._project(self.path.with_suffix(".project").read_bytes())
         r = Reader(self.body, self.utf8, start)
         if r.int() != len(self.types):
-            raise WolfError("i file .dat e .project non corrispondono")
+            raise WolfError(T("the .dat and .project files do not match"))
         for t in self.types:
             r.expect(b"\xfe\xff\xff\xff", "database")
             flag, nf = r.int(), r.int()
             if flag == 0x1D4C0:
                 r.str()
             if nf > len(t.fields):
-                raise WolfError("numero di campi del database inatteso")
+                raise WolfError(T("unexpected number of database fields"))
             for f in t.fields[:nf]:
                 f.index = r.int()
             used = t.fields[:nf]
@@ -359,7 +361,7 @@ class DatabaseFile(WolfFile):
                 for f in texts:
                     t.values.append((label, f, r.str()))
         if r.byte() != version or r.p != len(r.d):
-            raise WolfError("database con struttura inattesa")
+            raise WolfError(T("unexpected database structure"))
 
     def _project(self, data):
         r = Reader(data, self.utf8)
@@ -382,7 +384,7 @@ class DatabaseFile(WolfFile):
             r.take(4 * r.int())
             types.append(DbType(name, fields, rows))
         if r.p != len(data):
-            raise WolfError("file .project protetto o con struttura inattesa")
+            raise WolfError(T(".project file protected or with an unexpected structure"))
         return types
 
 

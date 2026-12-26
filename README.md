@@ -1,15 +1,84 @@
-# Traduttore WOLF RPG
+# WOLF RPG Translator
 
-[Italiano](#italiano) · [English](#english)
+**English** · [Italiano](#italiano)
+
+<p align="center"><img src="docs/3-translation.png" width="800" alt="Translation step with the live history"></p>
+
+<details>
+<summary>More screenshots</summary>
+
+| | |
+| --- | --- |
+| ![Folders step](docs/1-folders.png) | ![Language step](docs/2-language.png) |
+| ![Corrections step](docs/4-corrections.png) | ![Result step](docs/5-result.png) |
+
+The game shown is a small invented example, with sample translations written for the screenshots.
+
+</details>
+
+Translates games made with **WOLF RPG Editor** using an AI that runs on your own PC. Game text is never sent to an external service. The interface is available in English and Italian: switch it at the bottom of the sidebar.
+
+### Getting started
+
+1. Install [Python 3.10 or later](https://www.python.org/downloads/) for Windows. No other packages are needed.
+2. Double-click `Start.bat`.
+
+On first run the program downloads portable Ollama and the AI model by itself: about 9 GB, with at least 20 GB of free disk space. An interrupted download resumes where it stopped. Everything goes in the `runtime` folder, so deleting the program folder uninstalls it.
+
+### The steps
+
+1. **Folders**: pick the game and where to save the translated copy. The original is never modified.
+2. **Language**: pick the source and target languages (Italian, English, Spanish, French, German). A couple of lines about the characters improve the result a lot.
+3. **Translation**: stop and resume whenever you like, even after closing the program. The history shows every line as it is translated.
+4. **Corrections**: search and edit the text. Lines that need checking are shown in orange.
+5. **Result**: the game is written, then read back to confirm it. You can launch it from here.
+
+To resume, pick the same game and the same output folder. Each target language has its own memory, stored in `_traduzione` inside the output folder.
+
+### Requirements
+
+- 64-bit Windows 10 or 11.
+- An NVIDIA graphics card with at least 10-12 GB of memory is recommended. It works with less, but much more slowly.
+
+### Limitations
+
+- Games packed into `.wolf` files are extracted automatically with UberWolf. Some protections may not be supported.
+- Files protected with the Pro version of the editor cannot be translated.
+- Text drawn inside images is left as it is.
+- Text the game also uses as internal keys is left untranslated, because changing it could break the game.
+- This is machine translation: proofread at least the important scenes.
+- Only translate games you own, and ask the author before distributing a translation.
+
+### Troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| The download stops | Press "Resume" |
+| "Ollama did not start" | Check `runtime\ollama.log` |
+| Translation is very slow | Close games and programs that use the graphics card |
+| A name changes between scenes | Add it to the glossary, in the advanced options of step 2, before translating |
+
+### Credits
+
+- [Ollama](https://github.com/ollama/ollama)
+- [UberWolf](https://github.com/Sinflower/UberWolf) and [WolfTL](https://github.com/Sinflower/WolfTL) by Sinflower
+- [wolftrans](https://github.com/elizagamedev/wolftrans), for documenting the file formats
+- [Gemma4-12B-Uncensored-HauhauCS-1.5M-GGUF](https://www.modelscope.ai/models/satgeze/Gemma4-12B-Uncensored-HauhauCS-1.5M-GGUF)
+
+### License
+
+The code is released under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may use, modify and share it for noncommercial purposes; commercial use is not allowed. Anyone distributing a copy must include the license and the "Required Notice" line at the bottom of this page. Ollama, UberWolf and the AI models are downloaded separately and have their own licenses.
+
+---
 
 ## Italiano
 
-Traduce i giochi fatti con **WOLF RPG Editor** usando un'AI che gira sul tuo PC. I testi del gioco non vengono inviati a nessun servizio esterno.
+Traduce i giochi fatti con **WOLF RPG Editor** usando un'AI che gira sul tuo PC. I testi del gioco non vengono inviati a nessun servizio esterno. L'interfaccia è in inglese e in italiano: si cambia in fondo alla barra laterale.
 
 ### Avvio
 
 1. Installa [Python 3.10 o successivo](https://www.python.org/downloads/) per Windows. Non servono altri pacchetti.
-2. Fai doppio clic su `Avvia.bat`.
+2. Fai doppio clic su `Avvia.bat` (o `Start.bat`: sono uguali).
 
 La prima volta il programma scarica da solo Ollama portable e il modello AI: circa 9 GB di download, con almeno 20 GB liberi sul disco. Se il download si interrompe, riparte da dove era arrivato. Tutto finisce nella cartella `runtime`: per disinstallare basta cancellare la cartella del programma.
 
@@ -17,7 +86,7 @@ La prima volta il programma scarica da solo Ollama portable e il modello AI: cir
 
 1. **Cartelle**: scegli il gioco e dove salvare la copia tradotta. L'originale non viene mai modificato.
 2. **Lingua**: scegli da quale lingua e in quale tradurre. Due righe di note sui personaggi migliorano molto il risultato.
-3. **Traduzione**: puoi fermarti e riprendere quando vuoi, anche dopo aver chiuso il programma.
+3. **Traduzione**: puoi fermarti e riprendere quando vuoi, anche dopo aver chiuso il programma. La cronologia mostra ogni testo appena tradotto.
 4. **Correzioni**: cerca e modifica i testi. Quelli da controllare sono in arancione.
 5. **Risultato**: il gioco viene scritto e riletto per conferma. Da qui puoi avviarlo.
 
@@ -46,67 +115,10 @@ Per riprendere una traduzione scegli lo stesso gioco e la stessa cartella di out
 | La traduzione è molto lenta | Chiudi giochi e programmi che usano la scheda video |
 | Un nome cambia da una scena all'altra | Aggiungilo al glossario, nelle opzioni avanzate del passo 2, prima di tradurre |
 
----
+### Licenza
 
-## English
-
-Translates games made with **WOLF RPG Editor** using an AI that runs on your own PC. Game text is never sent to an external service. The interface is in Italian.
-
-### Getting started
-
-1. Install [Python 3.10 or later](https://www.python.org/downloads/) for Windows. No other packages are needed.
-2. Double-click `Avvia.bat`.
-
-On first run the program downloads portable Ollama and the AI model by itself: about 9 GB, with at least 20 GB of free disk space. An interrupted download resumes where it stopped. Everything goes in the `runtime` folder, so deleting the program folder uninstalls it.
-
-### The steps
-
-1. **Cartelle (folders)**: pick the game and where to save the translated copy. The original is never modified.
-2. **Lingua (language)**: pick the source and target languages (Italian, English, Spanish, French, German). A couple of lines about the characters improve the result a lot.
-3. **Traduzione (translation)**: stop and resume whenever you like, even after closing the program.
-4. **Correzioni (corrections)**: search and edit the text. Lines that need checking are shown in orange.
-5. **Risultato (result)**: the game is written, then read back to confirm it. You can launch it from here.
-
-To resume, pick the same game and the same output folder. Each target language has its own memory, stored in `_traduzione` inside the output folder.
-
-### Requirements
-
-- 64-bit Windows 10 or 11.
-- An NVIDIA graphics card with at least 10-12 GB of memory is recommended. It works with less, but much more slowly.
-
-### Limitations
-
-- Games packed into `.wolf` files are extracted automatically with UberWolf. Some protections may not be supported.
-- Files protected with the Pro version of the editor cannot be translated.
-- Text drawn inside images is left as it is.
-- Text the game also uses as internal keys is left untranslated, because changing it could break the game.
-- This is machine translation: proofread at least the important scenes.
-- Only translate games you own, and ask the author before distributing a translation.
-
-### Troubleshooting
-
-| Problem | What to do |
-| --- | --- |
-| The download stops | Press "Riprendi" (resume) |
-| "Ollama non si è avviato" (Ollama did not start) | Check `runtime\ollama.log` |
-| Translation is very slow | Close games and programs that use the graphics card |
-| A name changes between scenes | Add it to the glossary, in the advanced options of step 2, before translating |
+Il codice è distribuito con la [PolyForm Noncommercial License 1.0.0](LICENSE.md). Puoi usarlo, modificarlo e condividerlo per scopi non commerciali; l'uso commerciale non è permesso. Chi ne distribuisce una copia deve includere la licenza e la riga "Required Notice" in fondo a questa pagina. Ollama, UberWolf e i modelli AI vengono scaricati a parte e hanno le loro licenze.
 
 ---
-
-## Crediti / Credits
-
-- [Ollama](https://github.com/ollama/ollama)
-- [UberWolf](https://github.com/Sinflower/UberWolf) e/and [WolfTL](https://github.com/Sinflower/WolfTL), Sinflower
-- [wolftrans](https://github.com/elizagamedev/wolftrans), per la documentazione dei formati / for documenting the file formats
-- [Gemma4-12B-Uncensored-HauhauCS-1.5M-GGUF](https://www.modelscope.ai/models/satgeze/Gemma4-12B-Uncensored-HauhauCS-1.5M-GGUF)
-
----
-
-## Licenza / License
-
-**Italiano**: il codice è distribuito con la [PolyForm Noncommercial License 1.0.0](LICENSE.md). Puoi usarlo, modificarlo e condividerlo per scopi non commerciali; l'uso commerciale non è permesso. Chi ne distribuisce una copia deve includere la licenza e la riga qui sotto. Ollama, UberWolf e i modelli AI vengono scaricati a parte e hanno le loro licenze.
-
-**English**: the code is released under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may use, modify and share it for noncommercial purposes; commercial use is not allowed. Anyone distributing a copy must include the license and the line below. Ollama, UberWolf and the AI models are downloaded separately and have their own licenses.
 
 Required Notice: Copyright 2026 vinciraia99 (https://github.com/vinciraia99/traduttore-wolf-rpg)

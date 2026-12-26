@@ -3,12 +3,15 @@
 python prova.py                 solo formato file, con traduzioni finte
 python prova.py gemma4-hauhau:12b      anche traduzione vera con Ollama
 """
+import ast
+import re
 import struct
 import sys
 import tempfile
 from pathlib import Path
 
 import ai
+import lingua
 import traduci
 import wolf
 
@@ -158,6 +161,21 @@ assert _p._check("di <v0>", ("", "normal", "", [])) is None
 # compressione vera (con ripetizioni sovrapposte) e cifratura 2.x
 assert wolf.lz4_decompress(b"\x1fa\x01\x00\x05\x50bcdef", 30) == b"a" * 25 + b"bcdef"
 assert wolf.crypt_v2(wolf.crypt_v2(b"prova" * 9, (1, 2, 3)), (1, 2, 3)) == b"prova" * 9
+def check_texts():
+    """Ogni testo dell'interfaccia deve avere la versione italiana, con gli stessi segnaposto."""
+    used = {*traduci.CATEGORIES.values(), *traduci.LANGS.values(), *traduci.SOURCES.values(), wolf.PROTETTO}
+    for name in ("app.pyw", "traduci.py", "ai.py", "wolf.py"):
+        for node in ast.walk(ast.parse((traduci.BASE / name).read_text("utf-8"))):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "T" and isinstance(node.args[0], ast.Constant):
+                used.add(node.args[0].value)
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "STEPS":
+                used |= set(ast.literal_eval(node.value))
+    assert used == set(lingua.IT), f"testi senza versione italiana o inutilizzati: {used ^ set(lingua.IT)}"
+    fields = lambda t: sorted(re.findall(r"{[^}]*}", t))
+    assert all(fields(a) == fields(b) for a, b in lingua.IT.items()), "segnaposto diversi"
+
+
+check_texts()
 model = sys.argv[1] if len(sys.argv) > 1 else None
 runtime = ai.Runtime()
 client = runtime.ensure(model, lambda *_: None) if model else None
