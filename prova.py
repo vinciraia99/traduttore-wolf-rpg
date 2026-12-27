@@ -276,6 +276,24 @@ def check_models():
     assert ai.video_memory() >= 0
 
 
+def imports(name):
+    """Moduli del progetto importati da un file."""
+    tree = ast.walk(ast.parse((traduci.BASE / name).read_text("utf-8")))
+    found = {a.name for n in tree if isinstance(n, ast.Import) for a in n.names}
+    return {f"{m}.py" for m in found if (traduci.BASE / f"{m}.py").exists()}
+
+
+def check_colab():
+    """Sulla macchina di Colab devono arrivare tutti i file che ai.py importa."""
+    source = (traduci.BASE / "colab_remoto.py").read_text("utf-8")
+    sent = set(ast.literal_eval(re.search(r"REMOTE_FILES = (\(.*?\))", source, re.S)[1]))
+    need, new = set(), {"ai.py"}
+    while new:
+        need |= new
+        new = set().union(*map(imports, new)) - need
+    assert need <= sent, f"file mancanti su Colab: {need - sent}"
+
+
 def check_uberwolf(tmp):
     """Impacchetta un gioco finto in Data.wolf e controlla che venga estratto e tradotto."""
     src, game = tmp / "pacco", tmp / "impacchettato"
@@ -300,6 +318,7 @@ def check_uberwolf(tmp):
 
 check_texts()
 check_models()
+check_colab()
 model = sys.argv[1] if len(sys.argv) > 1 else None
 runtime = ai.Runtime()
 client = runtime.ensure(model, lambda *_: None) if model else None

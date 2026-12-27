@@ -18,7 +18,7 @@ Run `python prova.py` after every change: it also checks that every interface te
 - `traduci.py`: `check_game`/`check_out`, the `Ollama` client, `Project` (copy, analysis, translation, memory, writing and reading back).
 - `ai.py`: downloads and verifies (SHA-256) Ollama and the model into `runtime/`; starts and stops the server on port 11535.
 - `colab.py`: Google Colab with the same interface as `ai.Runtime`. Installs the official CLI in `runtime/colab` and talks to `colab_remoto.py` in JSON lines.
-- `colab_remoto.py`: separate process that signs in, turns the machine on and off, and runs `ai.py` on it.
+- `colab_remoto.py`: separate process that signs in, turns the machine on and off, and runs `ai.py` on it. `REMOTE_FILES` must list every module `ai.py` imports; `prova.py` checks it.
 - `app.pyw`: five-step wizard. Work runs in a thread and talks to the window only through `self.q`.
 - `ortografia.py`: misspelled words according to the system dictionary (Windows COM spell checker, `hunspell` on Linux). `None` means no dictionary: then the AI decides.
 - `lingua.py`: `T("English text", name=value)` and the Italian table. Call `T` when the text is shown, never at import time.

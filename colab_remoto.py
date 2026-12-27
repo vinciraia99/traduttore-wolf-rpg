@@ -15,7 +15,7 @@ from pathlib import Path
 
 OUT, sys.stdout = sys.stdout, sys.stderr       # le librerie non devono sporcare le risposte
 HERE = Path(__file__).resolve().parent
-REMOTE_FILES = (".env", "downloads.json", "ai.py", "traduci.py", "wolf.py", "lingua.py")
+REMOTE_FILES = (".env", "downloads.json", "ai.py", "traduci.py", "wolf.py", "ortografia.py", "lingua.py")
 MARK = "@@wolf "
 write_lock = threading.Lock()
 
